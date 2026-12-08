@@ -85,3 +85,9 @@ map, `draft = 0` / `machine_translated = 0` in every INSERT (PostSeeder's includ
 class-name mapping and unique version prefixes. Seed files are globbed, so a new article is checked
 without being listed. With tds-ext-shop-pkg checked out next to this repo, every product embed
 must name an affiliate slug of its own language.
+
+## Sentence corrections (`20260728000032`)
+
+`BlogCmsFirstPersonDe` replaces whole German sentences that opened with "Ich" (2026-12-08) in every
+`lang = 'de'` body. An edited article that no longer contains the exact sentence is left alone.
+`FirstPersonDeTest` holds each old sentence to an earlier migration's text.

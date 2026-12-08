@@ -18,6 +18,28 @@ final class FirstPersonDeTest extends TestCase
     {
         require_once __DIR__ . '/stubs/PhinxAbstractMigration.php';
         require_once self::MIGRATIONS . '/20260728000032_blog_cms_first_person_de.php';
+        require_once self::MIGRATIONS . '/20260728000033_blog_cms_first_person_de_retry.php';
+    }
+
+    public function test_the_retry_rewrites_every_body_holding_a_sentence_and_nothing_else(): void
+    {
+        $pdo = new \PDO('sqlite::memory:');
+        $pdo->exec('CREATE TABLE blog_post (id INTEGER PRIMARY KEY, lang TEXT, body TEXT, updated_at TEXT)');
+        $old = array_key_first(\BlogCmsFirstPersonDe::PAIRS);
+        $insert = $pdo->prepare('INSERT INTO blog_post (id, lang, body, updated_at) VALUES (?, ?, ?, ?)');
+        $insert->execute([1, 'de', "Schnelles WLAN?\n\n{$old} Danach entscheiden Sie.", '2026-01-01 00:00:00']);
+        $insert->execute([2, 'de', 'Ich bleibe, weil kein Paar passt.', '2026-01-01 00:00:00']);
+        $insert->execute([3, 'en', 'No German here.', '2026-01-01 00:00:00']);
+
+        self::assertSame(1, \BlogCmsFirstPersonDeRetry::rewrite($pdo));
+
+        $rows = $pdo->query('SELECT id, body, updated_at FROM blog_post ORDER BY id')->fetchAll(\PDO::FETCH_ASSOC);
+        self::assertStringContainsString(\BlogCmsFirstPersonDe::PAIRS[$old], $rows[0]['body']);
+        self::assertStringNotContainsString($old, $rows[0]['body']);
+        self::assertNotSame('2026-01-01 00:00:00', $rows[0]['updated_at'], 'updated_at shows the run');
+        self::assertSame('2026-01-01 00:00:00', $rows[1]['updated_at']);
+        self::assertSame('2026-01-01 00:00:00', $rows[2]['updated_at']);
+        self::assertSame(0, \BlogCmsFirstPersonDeRetry::rewrite($pdo), 'a second run changes nothing');
     }
 
     public function test_every_old_sentence_was_written_by_an_earlier_migration(): void

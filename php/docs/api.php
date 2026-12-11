@@ -341,6 +341,22 @@ return [
     ],
     [
         'method' => 'POST',
+        'pattern' => '/blog-cms/scheduled',
+        'tag' => 'Verbindungen',
+        'auth' => 'public',
+        'summary' => 'Fällige geplante Beiträge ankündigen',
+        'description' => 'Sucht veröffentlichte Beiträge, deren `published_at` erreicht ist und deren '
+            . 'Seiten noch nicht neu gebaut wurden, stößt den Seiten-Cache je Beitrag an und markiert ihn. '
+            . 'Ein geplanter Job ruft das alle 15 Minuten auf. Öffentlich, weil wiederholbar ohne Wirkung: '
+            . 'Es betrifft nur Beiträge, die ohnehin schon öffentlich sind. Nicht erreichbare Sites bleiben '
+            . 'fällig und werden beim nächsten Aufruf erneut versucht.',
+        'responses' => [
+            ['status' => 200, 'description' => '`{announced: [{blog, slug, lang}], pending: [{blog, slug, lang, cache_status}]}`'],
+            ['status' => 503, 'description' => 'Datenbank nicht erreichbar.'],
+        ],
+    ],
+    [
+        'method' => 'POST',
         'pattern' => '/blogs/{blog:[a-z0-9-]+}/cache/rebuild',
         'tag' => 'Verbindungen',
         'summary' => 'Seiten-Cache eines Blogs neu bauen',

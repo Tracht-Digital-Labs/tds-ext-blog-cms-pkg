@@ -13,6 +13,7 @@ import { invalidate, staleClass, useCachedJson } from "@tracht-digital-labs/tds-
 // handbook articles with the same function, and an XSS boundary must not
 // exist twice. Its test suite moved with it.
 import { renderMarkdown } from "@tracht-digital-labs/tds-shared/markdown";
+import { formatSchedule, isScheduled, toLocalInput } from "./schedule";
 
 interface Blog {
   id: number;
@@ -63,6 +64,8 @@ interface PostDraft {
   body: string;
   author_id: number;
   draft: boolean;
+  /** `datetime-local` value in Berlin time; "" = keep the stored date, or now on first publication. */
+  published_at: string;
 }
 
 const EMPTY_POST: PostDraft = {
@@ -77,6 +80,7 @@ const EMPTY_POST: PostDraft = {
   body: "",
   author_id: 0,
   draft: true,
+  published_at: "",
 };
 
 /**
@@ -274,6 +278,7 @@ function BlogPosts({ blog }: { blog: Blog }) {
       body: (d.body as string) ?? "",
       author_id: (d.author_id as number) ?? 0,
       draft: Boolean(d.draft ?? p.draft),
+      published_at: toLocalInput((d.published_at as string | null | undefined) ?? p.published_at),
     });
   };
 
@@ -337,9 +342,13 @@ function BlogPosts({ blog }: { blog: Blog }) {
               <button className="btn btn-ghost flex-wrap text-left min-w-0 max-w-full" type="button" onClick={() => openPost(p)}>
                 <strong>{p.title}</strong> <code className="break-all">{p.slug}</code>
                 <span className="chip chip--neutral">{p.lang}</span>
-                <span className={`chip chip--${p.draft ? "warning" : "success"}`}>
-                  {p.draft ? "Entwurf" : "Veröffentlicht"}
-                </span>
+                {isScheduled(p) && p.published_at ? (
+                  <span className="chip chip--info">Geplant für {formatSchedule(p.published_at)}</span>
+                ) : (
+                  <span className={`chip chip--${p.draft ? "warning" : "success"}`}>
+                    {p.draft ? "Entwurf" : "Veröffentlicht"}
+                  </span>
+                )}
                 {p.machine_translated ? (
                   <span className="chip chip--info" title="Automatisch übersetzt">
                     Auto-Übersetzung
@@ -446,6 +455,8 @@ function PostEditor({
         body: form.body,
         author_id: form.author_id,
         draft: form.draft,
+        // Berlin wall-clock without an offset, which the API reads in its own zone.
+        published_at: form.draft ? "" : form.published_at,
       }).catch(() => null);
     setBusy(false);
     if (res === null) {
@@ -463,8 +474,11 @@ function PostEditor({
     // The API reports whether THIS article's pages were really asked to
     // re-render. A draft never triggers one, so inferring it from `ok` would
     // promise a rebuild after every draft save.
+    const scheduled = isScheduled({ draft: form.draft, published_at: form.published_at || null });
     toast.success(
-      body.cached === true
+      scheduled
+        ? `Beitrag geplant für ${formatSchedule(form.published_at)}. Er erscheint dann automatisch.`
+        : body.cached === true
         ? "Beitrag gespeichert, der Neubau seiner Seiten wurde angefragt."
         : form.draft
           ? "Entwurf gespeichert. Entwürfe sind nicht öffentlich."
@@ -600,6 +614,24 @@ function PostEditor({
         <input type="checkbox" checked={!form.draft} onChange={(e) => set("draft", !e.target.checked)} />
         Veröffentlichen (sonst Entwurf)
       </label>
+
+      {form.draft ? null : (
+        <div className="tds-field-row">
+          <label htmlFor="blog-editor-published-at">Veröffentlichen am (Zeit in Berlin)</label>
+          <input
+            id="blog-editor-published-at"
+            className="field-boxed"
+            type="datetime-local"
+            value={form.published_at}
+            onChange={(e) => set("published_at", e.target.value)}
+            aria-describedby="blog-editor-published-at-hint"
+          />
+          <span id="blog-editor-published-at-hint" className="text-xs opacity-70">
+            Leer lassen für sofort. Ein Termin in der Zukunft plant den Beitrag: Er bleibt bis dahin
+            unsichtbar und erscheint dann automatisch, mit bis zu 15 Minuten Verzögerung.
+          </span>
+        </div>
+      )}
 
       {/* Validation only now — outcomes are toasts. */}
       <Collapse open={Boolean(status)}>

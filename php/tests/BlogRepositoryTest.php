@@ -43,6 +43,10 @@ final class RecordingBlogStatement extends PDOStatement
         'rebuild_workflow' => null,
         'cache_url' => 'https://blog.example',
         'updated_at' => '2026-08-25 00:00:00',
+        // blog_post columns the scheduled run reads (migration 000034).
+        'blog_id' => 1,
+        'slug' => 'geplanter-beitrag',
+        'lang' => 'de',
     ];
 
     public function execute(?array $params = null): bool
@@ -93,6 +97,53 @@ final class BlogRepositoryTest extends TestCase
         self::assertStringContainsString('LENGTH(p.body) AS body_length', $sql);
         self::assertStringContainsString('p.updated_at', $sql);
         self::assertDoesNotMatchRegularExpression('/p\.body\s*,/', $sql);
+    }
+
+    public function testPublicReadsHideAPostScheduledForLater(): void
+    {
+        $pdo = new RecordingBlogPdo();
+        $repo = new BlogRepository($pdo);
+        $repo->publicPosts(1, 'de', 10, null);
+        $repo->publicPost(1, 'geplanter-beitrag', 'de');
+
+        self::assertCount(2, $pdo->queries);
+        foreach ($pdo->queries as $sql) {
+            self::assertStringContainsString('p.published_at <= :now', $sql);
+        }
+    }
+
+    public function testASaveStampsTheAnnouncementOnlyWhenThePostIsAlreadyDue(): void
+    {
+        $pdo = new RecordingBlogPdo();
+        (new BlogRepository($pdo))->upsertPost(1, 'geplanter-beitrag', 'de', [
+            'category' => 'allgemein', 'title' => 'T', 'excerpt' => '', 'body' => 'B', 'cover_hint' => null,
+            'draft' => false, 'published_at' => '2030-01-01 09:00:00',
+        ]);
+
+        $stamp = $pdo->queries[1] ?? '';
+        self::assertStringContainsString('SET live_announced_at = CASE', $stamp);
+        self::assertStringContainsString('published_at <= :now', $stamp);
+        // Not due (draft, or scheduled later): cleared, so the scheduled run announces it.
+        self::assertStringContainsString('ELSE NULL END', $stamp);
+    }
+
+    public function testDuePostsAreThePublishedOnesNeverAnnounced(): void
+    {
+        $pdo = new RecordingBlogPdo();
+        $due = (new BlogRepository($pdo))->duePosts();
+
+        self::assertSame([['blog_id' => 1, 'slug' => 'geplanter-beitrag', 'lang' => 'de']], $due);
+        self::assertStringContainsString('live_announced_at IS NULL', $pdo->queries[0]);
+        self::assertStringContainsString('published_at <= :now', $pdo->queries[0]);
+        self::assertStringContainsString('draft = 0', $pdo->queries[0]);
+    }
+
+    public function testMarkAnnouncedNeverOverwritesAnEarlierStamp(): void
+    {
+        $pdo = new RecordingBlogPdo();
+        (new BlogRepository($pdo))->markAnnounced(1, 'geplanter-beitrag', 'de');
+
+        self::assertStringContainsString('AND live_announced_at IS NULL', $pdo->queries[0]);
     }
 
     public function testReadingMinutesRoundsAndNeverDropsBelowOne(): void

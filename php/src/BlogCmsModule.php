@@ -533,6 +533,47 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
             return self::json($res, array_merge(['ok' => $cache['cached']], $cache), self::manualCacheStatus($cache));
         });
 
+        // Announce SCHEDULED posts whose time has come.
+        //
+        // A post saved with a future `published_at` is hidden by the public
+        // reads until then, and nothing happens at that moment by itself. A
+        // scheduled job (GitHub Actions, every 15 minutes) calls this route;
+        // it asks the site to rebuild each due post's pages and stamps the
+        // post, so a second call does nothing. A post whose site could not be
+        // reached stays due and is retried on the next call.
+        //
+        // Public and unauthenticated on purpose, because it is idempotent and
+        // reveals nothing: it only acts on posts whose time has already come,
+        // which the public reads show anyway, and a repeated call finds
+        // nothing left to do. A token would make this module verify a
+        // credential itself, which the core reserves for tds-ext-ai.
+        $app->post('/blog-cms/scheduled', function (Request $req, Response $res) use ($c): Response {
+            $repo = $c->get(BlogRepository::class);
+            $announced = [];
+            $pending = [];
+            try {
+                $due = $repo->duePosts();
+            } catch (\PDOException $e) {
+                error_log('[blog-cms] scheduled run could not read due posts: ' . $e->getMessage());
+                return self::json($res, ['error' => 'Database unavailable'], 503);
+            }
+            foreach ($due as $post) {
+                $blog = $repo->findBlogById($post['blog_id']);
+                if ($blog === null) {
+                    continue;
+                }
+                $cache = self::fireCache($c, $blog, [new CacheEvent('post', $post['slug'], $post['lang'])]);
+                $entry = ['blog' => (string) $blog['blog_key'], 'slug' => $post['slug'], 'lang' => $post['lang']];
+                if ($cache['cached']) {
+                    $repo->markAnnounced($post['blog_id'], $post['slug'], $post['lang']);
+                    $announced[] = $entry;
+                } else {
+                    $pending[] = $entry + ['cache_status' => $cache['cache_status']];
+                }
+            }
+            return self::json($res, ['announced' => $announced, 'pending' => $pending]);
+        });
+
         $app->delete('/blogs/{blog:[a-z0-9-]+}/posts/{slug:[a-z0-9-]+}', function (Request $req, Response $res, array $args) use ($c): Response {
             if (($deny = self::require($c->get(UserContext::class), 'blog:write', $res)) !== null) {
                 return $deny;

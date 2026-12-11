@@ -23,7 +23,7 @@ composer install && composer test   # phpunit; DB-backed tests need TDS_TEST_DB_
 
 - **Bind container entries unconditionally.** Never guard with `!$c->has(X::class)`.
 - Public `/content/*` reads stay read-only, ungated by permissions, and degrade to an empty payload on DB errors.
-- Only `draft = 0` rows with a `published_at` are public.
+- Only `draft = 0` rows whose `published_at` has passed are public; a later date is a scheduled post.
 - Never widen `siteKeyRoutes()` to `/content`; never list a route a visitor's browser calls.
 - Every new seeded article is its own migration; English seeds carry `machine_translated = 0`.
 - Seeded slugs are mirrored in `tds-shared` and `tds-blog-frontend`; rename all or none.

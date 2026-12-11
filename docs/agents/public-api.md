@@ -13,12 +13,28 @@ server-side when rendering; never from a visitor's browser.
 | `GET /content/topics` | `null` |
 | `GET /content/snippets` | `[]` |
 
-- Only rows with `draft = 0` **and** `published_at IS NOT NULL` are returned.
+- Only rows with `draft = 0` **and** a `published_at` at or before now are returned. A later date is a
+  scheduled post (see below). "Now" is computed in PHP (`date()`), the zone `published_at` is written in.
 - The response is the camelCase `BlogPost` shape tds-shared defines; the body is markdown.
 - The public site maps to the **default blog** (`defaultBlog()`). Without any `blog` row it is
   null and `/content/blog` answers `{"posts": []}`.
 - These routes **degrade to an empty payload on any DB error**. Keep them read-only and free of
   permission checks.
+
+## Scheduled posts
+
+- A published save with a future `published_at` schedules the post. The editor sends Berlin wall-clock
+  time without an offset (`islands/schedule.ts`); the API reads it in its pinned zone, Europe/Berlin.
+- Nothing fires at that moment by itself. `POST /blog-cms/scheduled` finds published rows that are due
+  and have no `live_announced_at`, sends one `post` cache event each and stamps the row. A row whose
+  site could not be reached stays due and is retried on the next call.
+- A save stamps `live_announced_at` itself when the post is already due (the save fires its own event)
+  and clears it otherwise, so re-scheduling a live post announces it again later. Migration 000034
+  stamped every row that was public before.
+- The route is **public by design**: it is idempotent and only acts on posts that are public anyway.
+  A token would make the module verify a credential, which the core reserves for tds-ext-ai.
+  tds-blog-frontend's `scheduled-posts.yml` calls it every 15 minutes.
+- The machine translation copies the source's `published_at`, so the counterpart is scheduled too.
 
 ## Site keys (`SiteKeyProtected`)
 

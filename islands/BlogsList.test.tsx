@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { primeRuntimeConfig } from "@tracht-digital-labs/tds-shared/api";
 import { put, resetCache } from "@tracht-digital-labs/tds-shared/data";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import BlogsList from "./BlogsList";
 import { TOAST_EVENT } from "@tracht-digital-labs/tds-shared/toast";
@@ -263,6 +263,18 @@ describe("choosing a blog", () => {
   });
 });
 
+describe("scheduled posts in the list", () => {
+  it("marks a published post dated later as scheduled, with its date", async () => {
+    respond(/\/blogs\/haupt\/posts$/, {
+      posts: [{ slug: "geplant", lang: "de", title: "Geplant", draft: 0, machine_translated: 0, published_at: "2030-01-02 09:00:00" }],
+    });
+    respond(/\/blog\/authors$/, { authors: [] });
+    await renderList();
+    expect(await screen.findByText("Geplant für 02.01.2030, 09:00")).toBeTruthy();
+    expect(screen.queryByText("Veröffentlicht")).toBeNull();
+  });
+});
+
 describe("the post editor", () => {
   /** Open a blog and start a new post. */
   async function newPost() {
@@ -342,6 +354,34 @@ describe("the post editor", () => {
     await u.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(puts()).toHaveLength(1));
     expect((puts()[0]!.body as { body: string }).body).toBe("  eingerueckt");
+  });
+
+  it("sends a chosen publication date, so a post can be scheduled", async () => {
+    respond(/\/blogs\/haupt\/posts\/geplant$/, { ok: true, cached: true }, 200, "PUT");
+    const u = await newPost();
+    await u.type(screen.getByPlaceholderText("mein-beitrag"), "geplant");
+    await u.type(screen.getByPlaceholderText("Titel des Beitrags"), "T");
+    await u.type(screen.getByPlaceholderText(/Text in Markdown/), "Inhalt");
+    await u.click(screen.getByRole("checkbox", { name: /Veröffentlichen \(sonst Entwurf\)/ }));
+    fireEvent.change(screen.getByLabelText("Veröffentlichen am (Zeit in Berlin)"), { target: { value: "2030-01-02T09:00" } });
+    await u.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0]!.body).toMatchObject({ draft: false, published_at: "2030-01-02T09:00" });
+    await waitFor(() =>
+      expect(toasts).toContainEqual({ variant: "success", message: "Beitrag geplant für 02.01.2030, 09:00. Er erscheint dann automatisch." }),
+    );
+  });
+
+  it("offers no date for a draft and sends none", async () => {
+    const u = await newPost();
+    expect(screen.queryByLabelText("Veröffentlichen am (Zeit in Berlin)")).toBeNull();
+    await u.type(screen.getByPlaceholderText("mein-beitrag"), "entwurf");
+    await u.type(screen.getByPlaceholderText("Titel des Beitrags"), "T");
+    await u.type(screen.getByPlaceholderText(/Text in Markdown/), "Inhalt");
+    await u.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0]!.body).toMatchObject({ draft: true, published_at: "" });
   });
 
   it("defaults an empty category to allgemein", async () => {

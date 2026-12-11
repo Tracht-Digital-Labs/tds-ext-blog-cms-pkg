@@ -189,6 +189,71 @@ final class BlogRepository
             ':cat2' => $d['category'], ':title2' => $d['title'], ':excerpt2' => $d['excerpt'], ':meta2' => $meta, ':tags2' => $tags,
             ':body2' => $d['body'], ':cover2' => $d['cover_hint'], ':author2' => $authorId, ':draft2' => $d['draft'] ? 1 : 0, ':mt2' => $machine, ':pub2' => $d['published_at'] ?? null, ':draftp2' => $d['draft'] ? 1 : 0,
         ]);
+        $this->stampAnnouncement($blogId, $slug, $lang);
+    }
+
+    /**
+     * Keep `live_announced_at` in step with a save.
+     *
+     * The save fires the cache event itself, so a post that is public after it
+     * counts as announced. A draft or a post scheduled for later is not: the
+     * scheduled run announces it once it is due. Re-scheduling a live post
+     * into the future clears the stamp, so it is announced again then.
+     */
+    private function stampAnnouncement(int $blogId, string $slug, string $lang): void
+    {
+        $now = self::now();
+        $stmt = $this->pdo->prepare(
+            'UPDATE blog_post
+                SET live_announced_at = CASE
+                    WHEN draft = 0 AND published_at IS NOT NULL AND published_at <= :now
+                        THEN COALESCE(live_announced_at, :now2)
+                    ELSE NULL END
+              WHERE blog_id = :b AND slug = :s AND lang = :l'
+        );
+        $stmt->execute([':now' => $now, ':now2' => $now, ':b' => $blogId, ':s' => $slug, ':l' => $lang]);
+    }
+
+    /**
+     * Published posts whose time has come but whose pages were never rebuilt.
+     *
+     * @return list<array{blog_id:int,slug:string,lang:string}>
+     */
+    public function duePosts(): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT blog_id, slug, lang FROM blog_post
+              WHERE draft = 0 AND published_at IS NOT NULL AND published_at <= :now
+                AND live_announced_at IS NULL
+              ORDER BY published_at'
+        );
+        $stmt->execute([':now' => self::now()]);
+        return array_map(
+            static fn (array $r): array => ['blog_id' => (int) $r['blog_id'], 'slug' => (string) $r['slug'], 'lang' => (string) $r['lang']],
+            $stmt->fetchAll(PDO::FETCH_ASSOC),
+        );
+    }
+
+    /** Record that the site was asked to show this post. */
+    public function markAnnounced(int $blogId, string $slug, string $lang): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE blog_post SET live_announced_at = :now
+              WHERE blog_id = :b AND slug = :s AND lang = :l AND live_announced_at IS NULL'
+        );
+        $stmt->execute([':now' => self::now(), ':b' => $blogId, ':s' => $slug, ':l' => $lang]);
+    }
+
+    /**
+     * The wall-clock "now" the publication dates are compared with.
+     *
+     * Computed in PHP rather than `NOW()`: `published_at` is written in PHP's
+     * zone (the save converts to `date_default_timezone_get()`), so the
+     * comparison must read the same clock even where the MySQL session differs.
+     */
+    private static function now(): string
+    {
+        return date('Y-m-d H:i:s');
     }
 
     public function deletePost(int $blogId, string $slug, string $lang): void
@@ -200,7 +265,7 @@ final class BlogRepository
     // --- Public (unauthenticated) read surface ------------------------------
     // Serves the PUBLISHED content the public blog/landingpage SSG builds fetch
     // (the successor to tds-content-api's open `/content/blog*` read). Only
-    // draft=0, published_at IS NOT NULL rows leak out here.
+    // draft=0 rows whose published_at has passed leak out here.
 
     /** The blog the public site maps to (single-blog): first by name/id. */
     public function defaultBlog(): ?array
@@ -226,8 +291,9 @@ final class BlogRepository
                        LENGTH(p.body) AS body_length,
                        a.name AS author_name, a.avatar_url AS author_avatar_url, a.bio AS author_bio
                 FROM blog_post p LEFT JOIN blog_author a ON a.id = p.author_id
-                WHERE p.blog_id = :b AND p.draft = 0 AND p.published_at IS NOT NULL';
-        $params = [':b' => $blogId];
+                WHERE p.blog_id = :b AND p.draft = 0 AND p.published_at IS NOT NULL AND p.published_at <= :now';
+        // A future `published_at` is a scheduled post: hidden until then.
+        $params = [':b' => $blogId, ':now' => self::now()];
         if ($lang !== null) {
             $sql .= ' AND p.lang = :l';
             $params[':l'] = $lang;
@@ -252,9 +318,10 @@ final class BlogRepository
                     a.name AS author_name, a.avatar_url AS author_avatar_url, a.bio AS author_bio
              FROM blog_post p LEFT JOIN blog_author a ON a.id = p.author_id
              WHERE p.blog_id = :b AND p.slug = :s AND p.lang = :l AND p.draft = 0 AND p.published_at IS NOT NULL
+               AND p.published_at <= :now
              LIMIT 1'
         );
-        $stmt->execute([':b' => $blogId, ':s' => $slug, ':l' => $lang]);
+        $stmt->execute([':b' => $blogId, ':s' => $slug, ':l' => $lang, ':now' => self::now()]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     }

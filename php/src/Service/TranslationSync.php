@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tds\Ext\BlogCms\Service;
 
 use Tds\Ext\BlogCms\Domain\BlogRepository;
+use Tds\Ext\BlogCms\Domain\PostAnswer;
 
 /**
  * Save-time DeepL sync for blog posts (a blog-cms-scoped port of tds-content-api's
@@ -42,7 +43,7 @@ final class TranslationSync
     }
 
     /**
-     * @param array{category:string,title:string,excerpt:string,body:string,cover_hint:?string,draft:bool,published_at:?string,author_id?:?int,meta_description?:?string,tags?:?string} $source
+     * @param array{category:string,title:string,excerpt:string,body:string,cover_hint:?string,draft:bool,published_at:?string,author_id?:?int,meta_description?:?string,tags?:?string,short_answer?:?string,related_product?:?string,faq?:list<array{question:string,answer:string}>} $source
      * @return bool true when a counterpart row was actually written
      */
     public function afterSave(int $blogId, string $slug, string $sourceLang, array $source): bool
@@ -64,6 +65,19 @@ final class TranslationSync
         if ($sourceMeta !== '') {
             $texts[] = $sourceMeta;
         }
+        // The answer blocks ride the same request: short answer, then each
+        // FAQ question and answer in turn.
+        $short = trim((string) ($source['short_answer'] ?? ''));
+        $faq = $source['faq'] ?? [];
+        $answerAt = count($texts);
+        if ($short !== '') {
+            $texts[] = $short;
+        }
+        $faqAt = count($texts);
+        foreach ($faq as $item) {
+            $texts[] = $item['question'];
+            $texts[] = $item['answer'];
+        }
         $meta = $this->translator->translateTexts($texts, $other, $sourceLang);
         $body = $this->translator->translateMarkdown($source['body'], $other, $sourceLang);
         if ($meta === null || $body === null) {
@@ -81,6 +95,10 @@ final class TranslationSync
             'title' => $meta[0],
             'excerpt' => $meta[1],
             'meta_description' => $sourceMeta !== '' ? ($meta[3] ?? null) : null,
+            'short_answer' => $short !== '' ? self::clamp($meta[$answerAt] ?? '', PostAnswer::SHORT_ANSWER_MAX) : null,
+            'faq' => self::translatedFaq($meta, $faqAt, count($faq)),
+            // The service is the same offer in either language.
+            'related_product' => $source['related_product'] ?? null,
             // Tags are stable keyword tokens — kept identical across languages.
             'tags' => $source['tags'] ?? null,
             'body' => $body,
@@ -104,6 +122,27 @@ final class TranslationSync
         if ($counterpart !== null && (int) ($counterpart['machine_translated'] ?? 0) === 1) {
             $this->posts->deletePost($blogId, $slug, $other);
         }
+    }
+
+    /** @return list<array{question:string,answer:string}> */
+    private static function translatedFaq(array $texts, int $from, int $count): array
+    {
+        $out = [];
+        for ($i = 0; $i < $count; $i++) {
+            $q = self::clamp($texts[$from + 2 * $i] ?? '', PostAnswer::QUESTION_MAX);
+            $a = self::clamp($texts[$from + 2 * $i + 1] ?? '', PostAnswer::ANSWER_MAX);
+            if ($q !== null && $a !== null) {
+                $out[] = ['question' => $q, 'answer' => $a];
+            }
+        }
+        return $out;
+    }
+
+    /** A translation may run longer than its source; keep it inside the field's limit. */
+    private static function clamp(string $text, int $limit): ?string
+    {
+        $t = trim($text);
+        return $t === '' ? null : mb_substr($t, 0, $limit);
     }
 
     private static function otherLang(string $lang): string

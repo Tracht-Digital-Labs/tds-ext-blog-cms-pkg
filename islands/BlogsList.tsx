@@ -14,6 +14,8 @@ import { invalidate, staleClass, useCachedJson } from "@tracht-digital-labs/tds-
 // exist twice. Its test suite moved with it.
 import { renderMarkdown } from "@tracht-digital-labs/tds-shared/markdown";
 import { formatSchedule, isScheduled, toLocalInput } from "./schedule";
+import { answerFromPost, answerProblem, cleanFaq, type PostAnswer } from "./postAnswer";
+import { PostAnswerFields } from "./PostAnswerFields";
 
 interface Blog {
   id: number;
@@ -52,7 +54,7 @@ interface PanelUser {
   isBlogAuthor?: boolean;
 }
 
-interface PostDraft {
+interface PostDraft extends PostAnswer {
   slug: string;
   lang: string;
   category: string;
@@ -76,6 +78,9 @@ const EMPTY_POST: PostDraft = {
   excerpt: "",
   meta_description: "",
   tags: "",
+  short_answer: "",
+  related_product: "",
+  faq: [],
   cover_hint: "",
   body: "",
   author_id: 0,
@@ -274,6 +279,7 @@ function BlogPosts({ blog }: { blog: Blog }) {
       excerpt: (d.excerpt as string) ?? "",
       meta_description: (d.meta_description as string) ?? "",
       tags: (d.tags as string) ?? "",
+      ...answerFromPost(d),
       cover_hint: (d.cover_hint as string) ?? "",
       body: (d.body as string) ?? "",
       author_id: (d.author_id as number) ?? 0,
@@ -442,6 +448,11 @@ function PostEditor({
       setStatus("Titel und Inhalt sind erforderlich.");
       return;
     }
+    const answerIssue = answerProblem(form);
+    if (answerIssue !== null) {
+      setStatus(answerIssue);
+      return;
+    }
     setBusy(true);
     setStatus(null);
     const res = await sendJson(`/blogs/${blogKey}/posts/${form.slug}`, "PUT", {
@@ -451,6 +462,9 @@ function PostEditor({
         excerpt: form.excerpt.trim(),
         meta_description: form.meta_description.trim(),
         tags: form.tags.trim(),
+        short_answer: form.short_answer.trim(),
+        related_product: form.related_product.trim(),
+        faq: cleanFaq(form.faq),
         cover_hint: form.cover_hint.trim(),
         body: form.body,
         author_id: form.author_id,
@@ -585,6 +599,11 @@ function PostEditor({
           placeholder="komma, getrennt, keywords"
         />
       </label>
+
+      <PostAnswerFields
+        value={{ short_answer: form.short_answer, related_product: form.related_product, faq: form.faq }}
+        onChange={(a) => setForm((f) => ({ ...f, ...a }))}
+      />
 
       <div className="tds-field-row">
         <div className="flex items-center gap-3">

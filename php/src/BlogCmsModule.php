@@ -8,6 +8,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\App;
 use Tds\Ext\BlogCms\Domain\BlogRepository;
+use Tds\Ext\BlogCms\Domain\PostAnswer;
 use Tds\Ext\BlogCms\Service\DeeplTranslator;
 use Tds\Ext\BlogCms\Service\TranslationSync;
 use Tds\Ext\BlogCms\Support\CacheOrigin;
@@ -425,12 +426,18 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
                     return self::json($res, ['error' => 'published_at is not a valid date'], 422);
                 }
             }
+            try {
+                $answer = PostAnswer::fromInput($body);
+            } catch (\InvalidArgumentException $e) {
+                return self::json($res, ['error' => $e->getMessage()], 422);
+            }
             $data = [
                 'category' => trim((string) ($body['category'] ?? 'allgemein')) ?: 'allgemein',
                 'title' => $title,
                 'excerpt' => (string) ($body['excerpt'] ?? ''),
                 'meta_description' => self::optional($body['meta_description'] ?? null, 300),
                 'tags' => self::optional($body['tags'] ?? null, 200),
+                ...$answer,
                 'body' => $content,
                 'cover_hint' => isset($body['cover_hint']) && $body['cover_hint'] !== '' ? (string) $body['cover_hint'] : null,
                 'author_id' => $authorId > 0 ? $authorId : null,
@@ -489,6 +496,9 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
                     'excerpt' => (string) ($full['excerpt'] ?? ''),
                     'meta_description' => isset($full['meta_description']) ? (string) $full['meta_description'] : null,
                     'tags' => isset($full['tags']) ? (string) $full['tags'] : null,
+                    'short_answer' => isset($full['short_answer']) ? (string) $full['short_answer'] : null,
+                    'related_product' => isset($full['related_product']) ? (string) $full['related_product'] : null,
+                    'faq' => $full['faq'] ?? [],
                     'body' => (string) ($full['body'] ?? ''),
                     'cover_hint' => isset($full['cover_hint']) ? (string) $full['cover_hint'] : null,
                     'author_id' => isset($full['author_id']) ? (int) $full['author_id'] : null,
@@ -844,6 +854,10 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
             $out['body'] = (string) $r['body'];
             $out['bodyFormat'] = 'markdown';
             $out['metaDescription'] = ($r['meta_description'] ?? null) !== null ? (string) $r['meta_description'] : null;
+            // Answer blocks (2026-12-15); absent columns read as empty.
+            $out['shortAnswer'] = ($r['short_answer'] ?? null) !== null ? (string) $r['short_answer'] : null;
+            $out['relatedProduct'] = ($r['related_product'] ?? null) !== null ? (string) $r['related_product'] : null;
+            $out['faq'] = PostAnswer::decodeFaq($r['faq'] ?? null);
             $out['createdAt'] = (string) ($r['created_at'] ?? $r['published_at'] ?? '');
         }
         return $out;

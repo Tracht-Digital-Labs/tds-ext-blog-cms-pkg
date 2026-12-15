@@ -11,6 +11,10 @@
   identity.
 - SEO fields: `meta_description` (≤ 300) and `tags` (≤ 200, comma-separated tokens), both
   nullable. They are returned **only on the full-post read**, not in the list payload.
+- Answer blocks (`Domain\PostAnswer`, migration 000035), per language and only on the full read:
+  `short_answer` (≤ 400), `related_product` (a shop slug, form only) and `faq` (JSON text, ≤ 6
+  pairs). Over-limit input is a 422, never cut. DeepL translates short answer and FAQ with the
+  other fields; the service carries over like `tags`. Editor: `islands/PostAnswerFields.tsx`.
 
 ## Admin routes
 

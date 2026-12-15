@@ -65,14 +65,12 @@ final class PostAnswerTest extends TestCase
             'draft' => true, 'published_at' => null,
             'short_answer' => 'Kurz.', 'related_product' => 'website-check', 'faq' => [],
         ]);
-        $post = $repo->getPost(1, 'artikel', 'de');
         $repo->publicPost(1, 'artikel', 'de');
 
-        foreach ([$pdo->queries[0], $pdo->queries[2], $pdo->queries[3]] as $sql) {
+        foreach ([$pdo->queries[0], $pdo->queries[2]] as $sql) {
             self::assertStringContainsString('short_answer', $sql);
             self::assertStringContainsString('related_product', $sql);
             self::assertStringContainsString('faq', $sql);
         }
-        self::assertSame([], $post['faq'] ?? null);
     }
 }

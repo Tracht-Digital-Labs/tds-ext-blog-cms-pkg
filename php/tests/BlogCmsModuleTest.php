@@ -151,6 +151,16 @@ final class BlogCmsModuleTest extends TestCase
         self::assertSame(422, $this->post($this->appWith(new FakeUser(perms: ['blog:write'])), '/blog/authors', ['name' => 'A'])->getStatusCode());
     }
 
+    public function testUpdateAuthorRequiresWriteAndName(): void
+    {
+        $put = fn (UserContext $u, array $body) => $this->appWith($u)->handle(
+            (new ServerRequestFactory())->createServerRequest('PUT', '/blog/authors/1')->withParsedBody($body)
+        )->getStatusCode();
+        self::assertSame(401, $put(new FakeUser(auth: false), ['name' => 'A. Autor']));
+        self::assertSame(403, $put(new FakeUser(perms: ['blog:read']), ['name' => 'A. Autor']));
+        self::assertSame(422, $put(new FakeUser(perms: ['blog:write']), ['name' => 'A']));
+    }
+
     public function testDeeplTranslatorConfiguredGate(): void
     {
         self::assertFalse((new \Tds\Ext\BlogCms\Service\DeeplTranslator(''))->configured());

@@ -757,6 +757,44 @@ describe("authors", () => {
   });
 });
 
+describe("editing an author", () => {
+  const JULIAN = { id: 1, name: "Julian Tracht", bio: "Alte Bio", avatar_url: null, user_id: null };
+
+  it("sends the corrected bio with PUT to the same author id", async () => {
+    // Removing and re-adding would detach every post from its byline.
+    const u = await openBlog(BLOG, [], [JULIAN]);
+    respond(/\/blog\/authors\/1$/, { ok: true }, 200, "PUT");
+    await u.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const bio = screen.getByDisplayValue("Alte Bio");
+    await u.clear(bio);
+    await u.type(bio, "Neue Bio");
+    await u.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => {
+      const put = calls.find((c) => pathOf(c.url) === "/blog/authors/1" && c.method === "PUT");
+      expect(put?.body).toEqual({ name: "Julian Tracht", bio: "Neue Bio", avatar_url: "" });
+    });
+    expect(calls.some((c) => pathOf(c.url) === "/blog/authors/1" && c.method === "DELETE")).toBe(false);
+  });
+
+  it("refuses an empty name without calling the API", async () => {
+    const u = await openBlog(BLOG, [], [JULIAN]);
+    await u.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await u.clear(screen.getByDisplayValue("Julian Tracht"));
+    await u.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(await screen.findByText("Name ist erforderlich.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("keeps the edit open when the save never reaches the API", async () => {
+    const u = await openBlog(BLOG, [], [JULIAN]);
+    unreachable(/\/blog\/authors\/1$/, "PUT");
+    await u.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await u.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(toasts.some((t) => t.variant === "danger" && t.message.includes("nicht erreichbar"))).toBe(true));
+    expect(screen.getByDisplayValue("Alte Bio")).toBeTruthy();
+  });
+});
+
 describe("what moved to Einstellungen", () => {
   it("shows no rebuild repository field on the writing screen", async () => {
     // It sat directly above the article list: a GitHub repository name and a

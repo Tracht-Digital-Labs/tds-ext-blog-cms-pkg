@@ -23,7 +23,7 @@
 | Blogs | `GET` / `POST /blogs`, `GET /blog/summary` |
 | Connection | `GET` / `DELETE /blogs/{blog}/connection`, `POST /blogs/{blog}/connection/pairing` |
 | Posts | `GET /blogs/{blog}/posts`, `GET` / `PUT` / `DELETE /blogs/{blog}/posts/{slug}` (`DELETE` takes `?lang=`) |
-| Authors | `GET` / `POST /blog/authors`, `DELETE /blog/authors/{id}` |
+| Authors | `GET` / `POST /blog/authors`, `PUT` / `DELETE /blog/authors/{id}` |
 | Translation | `POST /blogs/{blog}/translations/backfill` (503 when DeepL is inactive) |
 | Cache | `POST /blogs/{blog}/cache/rebuild` |
 
@@ -62,7 +62,8 @@ Public routes: [public-api.md](public-api.md).
 - `blog_author.user_id` (nullable, unsigned, unique, **no** DB FK; `app_user` lives in
   `tds-auth-api`) links a byline to a user. The row stays a **snapshot**, so the byline survives
   a user removal. `POST /blog/authors` with `user_id` upserts one snapshot per user; without it,
-  it's a guest author.
+  it's a guest author. `PUT /blog/authors/{id}` corrects name, bio and avatar in place, so
+  posts keep their byline; the author manager edits a row inline.
 - The author manager imports users from `/auth/admin/users` filtered to
   `isBlogAuthor || isAdmin`, and degrades gracefully when that is unreachable.
 - An unknown `author_id` on a post save is dropped, not rejected. `getPost` returns a nested

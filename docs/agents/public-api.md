@@ -15,7 +15,10 @@ server-side when rendering; never from a visitor's browser.
 
 - Only rows with `draft = 0` **and** a `published_at` at or before now are returned. A later date is a
   scheduled post (see below). "Now" is computed in PHP (`date()`), the zone `published_at` is written in.
-- The response is the camelCase `BlogPost` shape tds-shared defines; the body is markdown.
+- The response is the camelCase `BlogPost` shape tds-shared defines; the body is markdown. The
+  full read adds the answer blocks `shortAnswer`, `relatedProduct` (a shop slug) and `faq`
+  (`[{question, answer}]`), `null`/`[]` when unset. Whether the service is still published is
+  the consumer's check against `/content/shop/{slug}`, never this module's.
 - The public site maps to the **default blog** (`defaultBlog()`). Without any `blog` row it is
   null and `/content/blog` answers `{"posts": []}`.
 - These routes **degrade to an empty payload on any DB error**. Keep them read-only and free of

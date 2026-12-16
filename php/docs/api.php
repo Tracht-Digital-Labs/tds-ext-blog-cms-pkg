@@ -68,7 +68,8 @@ return [
         'auth' => 'public',
         'params' => [$slug, $langQuery],
         'responses' => [
-            ['status' => 200, 'description' => 'Der Beitrag in der `BlogPost`-Form.'],
+            ['status' => 200, 'description' => 'Der Beitrag in der `BlogPost`-Form, dazu `shortAnswer` (string|null), '
+                . '`relatedProduct` (Shop-Slug|null) und `faq` (Liste `{question, answer}`, leer ohne Fragen).'],
             ['status' => 404, 'description' => 'Kein veröffentlichter Beitrag mit diesem Slug, auch bei einem Datenbankfehler.'],
         ],
     ],
@@ -310,6 +311,9 @@ return [
             ['in' => 'body', 'name' => 'excerpt', 'type' => 'string', 'description' => 'Anrisstext.'],
             ['in' => 'body', 'name' => 'meta_description', 'type' => 'string', 'description' => 'SEO-Beschreibung, auf 300 Zeichen gekürzt.'],
             ['in' => 'body', 'name' => 'tags', 'type' => 'string', 'description' => 'Kommaliste, auf 200 Zeichen gekürzt.'],
+            ['in' => 'body', 'name' => 'short_answer', 'type' => 'string', 'description' => 'Kurzantwort auf die Titelfrage, höchstens 400 Zeichen.'],
+            ['in' => 'body', 'name' => 'related_product', 'type' => 'string', 'description' => 'Slug der passenden Shop-Leistung.'],
+            ['in' => 'body', 'name' => 'faq', 'type' => 'list', 'description' => 'Höchstens 6 Einträge `{question, answer}`; leere Paare entfallen.'],
             ['in' => 'body', 'name' => 'cover_hint', 'type' => 'string', 'description' => 'Hinweis für das Titelbild.'],
             ['in' => 'body', 'name' => 'author_id', 'type' => 'int', 'description' => 'Byline. Unbekannte Ids werden verworfen.'],
             ['in' => 'body', 'name' => 'published_at', 'type' => 'datetime', 'description' => 'Nur für Veröffentlichtes; leer ⇒ jetzt.'],
@@ -322,7 +326,7 @@ return [
             ['status' => 401, 'description' => 'Keine Sitzung.'],
             ['status' => 403, 'description' => 'Kein `blog:write`.'],
             ['status' => 404, 'description' => 'Unbekannter Blog.'],
-            ['status' => 422, 'description' => '`title` oder `body` fehlt.'],
+            ['status' => 422, 'description' => '`title` oder `body` fehlt, oder Kurzantwort, Leistung oder FAQ verletzen ihre Grenzen.'],
         ],
     ],
     [

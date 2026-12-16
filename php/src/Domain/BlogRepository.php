@@ -107,6 +107,15 @@ final class BlogRepository
         return (int) $this->pdo->lastInsertId();
     }
 
+    /** Correct a byline in place: every post keeps pointing at the same author. */
+    public function updateAuthor(int $id, string $name, ?string $bio, ?string $avatarUrl): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE blog_author SET name = :n, bio = :b, avatar_url = :a WHERE id = :id'
+        );
+        $stmt->execute([':n' => $name, ':b' => $bio, ':a' => $avatarUrl, ':id' => $id]);
+    }
+
     public function authorExists(int $id): bool
     {
         $stmt = $this->pdo->prepare('SELECT 1 FROM blog_author WHERE id = :id LIMIT 1');

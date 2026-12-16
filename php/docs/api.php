@@ -237,6 +237,28 @@ return [
         ],
     ],
     [
+        'method' => 'PUT',
+        'pattern' => '/blog/authors/{id:[0-9]+}',
+        'tag' => 'Autoren',
+        'summary' => 'Autor bearbeiten',
+        'description' => 'Ändert Name, Kurzbio und Avatar an Ort und Stelle. Die Beiträge '
+            . 'behalten ihre Byline, anders als beim Entfernen und neu Anlegen.',
+        'permission' => 'blog:write',
+        'params' => [
+            ['in' => 'path', 'name' => 'id', 'type' => 'int', 'required' => true, 'description' => 'Id des Autors.'],
+            ['in' => 'body', 'name' => 'name', 'type' => 'string', 'required' => true, 'description' => 'Anzeigename der Byline.'],
+            ['in' => 'body', 'name' => 'bio', 'type' => 'string', 'description' => 'Optional, auf 500 Zeichen gekürzt. Leer entfernt die Kurzbio.'],
+            ['in' => 'body', 'name' => 'avatar_url', 'type' => 'string', 'description' => 'Optional, auf 500 Zeichen gekürzt. Leer entfernt den Avatar.'],
+        ],
+        'responses' => [
+            ['status' => 200, 'description' => '`{ok: true}`'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Kein `blog:write`.'],
+            ['status' => 404, 'description' => 'Unbekannte Id.'],
+            ['status' => 422, 'description' => '`name` fehlt.'],
+        ],
+    ],
+    [
         'method' => 'DELETE',
         'pattern' => '/blog/authors/{id:[0-9]+}',
         'tag' => 'Autoren',

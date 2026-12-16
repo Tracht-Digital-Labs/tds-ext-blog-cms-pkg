@@ -676,7 +676,65 @@ function PostEditor({
   );
 }
 
-/** Manage the byline registry: list authors, add one, remove one. */
+/**
+ * Edit one byline in place. Removing and re-adding an author would detach
+ * every post (ON DELETE SET NULL), so a typo in a bio needs its own route.
+ */
+function AuthorEditRow({ author, onDone }: { author: Author; onDone: (saved: boolean) => void }) {
+  const [name, setName] = useState(author.name);
+  const [bio, setBio] = useState(author.bio ?? "");
+  const [avatar, setAvatar] = useState(author.avatar_url ?? "");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (name.trim().length < 2) {
+      setProblem("Name ist erforderlich.");
+      return;
+    }
+    setSaving(true);
+    const res = await sendJson(`/blog/authors/${author.id}`, "PUT", {
+      name: name.trim(),
+      bio: bio.trim(),
+      avatar_url: avatar.trim(),
+    }).catch(() => null);
+    setSaving(false);
+    if (res === null) {
+      toast.danger("Speichern fehlgeschlagen, die API ist nicht erreichbar.");
+      return;
+    }
+    if (!res.ok) {
+      toast.danger(`Speichern fehlgeschlagen (HTTP ${res.status}).`);
+      return;
+    }
+    toast.success("Autor gespeichert. Veröffentlichte Seiten zeigen die Änderung nach dem nächsten Cache-Neubau.");
+    onDone(true);
+  };
+
+  return (
+    <div className="flex flex-wrap items-end gap-2 w-full">
+      <label className="tds-field-row">
+        <span>Name</span>
+        <input className="field-boxed" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="tds-field-row grow">
+        <span>Kurzbio</span>
+        <input className="field-boxed" value={bio} onChange={(e) => setBio(e.target.value)} />
+      </label>
+      <label className="tds-field-row">
+        <span>Avatar-URL</span>
+        <input className="field-boxed" value={avatar} onChange={(e) => setAvatar(e.target.value)} />
+      </label>
+      <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>Speichern</button>
+      <button type="button" className="btn" disabled={saving} onClick={() => onDone(false)}>Abbrechen</button>
+      <Collapse open={Boolean(problem)}>
+        <Alert>{problem}</Alert>
+      </Collapse>
+    </div>
+  );
+}
+
+/** Manage the byline registry: list authors, add, edit or remove one. */
 function AuthorManager({
   authors,
   loading,
@@ -698,6 +756,7 @@ function AuthorManager({
   const [pickedUser, setPickedUser] = useState("");
   const [pendingDelete, setPendingDelete] = useState<Author | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   // Panel users eligible to be a byline: blog authors (admins are implicit).
   useEffect(() => {
@@ -785,10 +844,23 @@ function AuthorManager({
             // Hand-rolled `flex` here meant four items (name, chip, a free-text
             // bio and a button) on one un-wrappable line.
             <AnimatedItem key={a.id} className="tds-list__row">
-              <strong>{a.name}</strong>
-              {a.user_id ? <span className="chip chip--cat-violet">Panel-Nutzer</span> : null}
-              {a.bio ? <span className="text-xs opacity-60">{a.bio}</span> : null}
-              <button type="button" className="btn btn-danger text-xs ml-auto" onClick={() => setPendingDelete(a)}>Entfernen</button>
+              {editingId === a.id ? (
+                <AuthorEditRow
+                  author={a}
+                  onDone={(saved) => {
+                    setEditingId(null);
+                    if (saved) onChange();
+                  }}
+                />
+              ) : (
+                <>
+                  <strong>{a.name}</strong>
+                  {a.user_id ? <span className="chip chip--cat-violet">Panel-Nutzer</span> : null}
+                  {a.bio ? <span className="text-xs opacity-60">{a.bio}</span> : null}
+                  <button type="button" className="btn text-xs ml-auto" onClick={() => setEditingId(a.id)}>Bearbeiten</button>
+                  <button type="button" className="btn btn-danger text-xs" onClick={() => setPendingDelete(a)}>Entfernen</button>
+                </>
+              )}
             </AnimatedItem>
           ))}
         </AnimatedList>

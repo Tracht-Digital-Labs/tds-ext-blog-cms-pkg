@@ -354,6 +354,29 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
             return self::json($res, ['id' => $id], 201);
         });
 
+        $app->put('/blog/authors/{id:[0-9]+}', function (Request $req, Response $res, array $args) use ($c): Response {
+            if (($deny = self::require($c->get(UserContext::class), 'blog:write', $res)) !== null) {
+                return $deny;
+            }
+            $body = (array) $req->getParsedBody();
+            $name = trim((string) ($body['name'] ?? ''));
+            if (mb_strlen($name) < 2) {
+                return self::json($res, ['error' => 'name is required'], 422);
+            }
+            $repo = $c->get(BlogRepository::class);
+            $id = (int) $args['id'];
+            if (!$repo->authorExists($id)) {
+                return self::json($res, ['error' => 'Author not found'], 404);
+            }
+            $repo->updateAuthor(
+                $id,
+                $name,
+                self::optional($body['bio'] ?? null, 500),
+                self::optional($body['avatar_url'] ?? null, 500),
+            );
+            return self::json($res, ['ok' => true]);
+        });
+
         $app->delete('/blog/authors/{id:[0-9]+}', function (Request $req, Response $res, array $args) use ($c): Response {
             if (($deny = self::require($c->get(UserContext::class), 'blog:write', $res)) !== null) {
                 return $deny;

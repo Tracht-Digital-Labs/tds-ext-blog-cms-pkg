@@ -30,7 +30,7 @@ final class PostSeeder
     private const BLOG_KEY = 'journal';
     private const BLOG_NAME = 'Tracht Digital Journal';
     private const AUTHOR_NAME = 'Julian Tracht';
-    private const AUTHOR_BIO = 'Freier Entwickler mit Sitz nahe Hamburg. Baut Websites, Webshops und individuelle Werkzeuge für Selbstständige, kleine Unternehmen und lokale Betriebe.';
+    private const AUTHOR_BIO = 'Freier Entwickler mit Sitz in der Nähe von Hamburg. Baut Websites, Webshops und individuelle Werkzeuge für Selbstständige, kleine Unternehmen und lokale Betriebe.';
 
     /** The INSERT the seed test checks for `draft, machine_translated)` / `:p, 0, 0)`. */
     public const INSERT_SQL = 'INSERT INTO blog_post

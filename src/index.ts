@@ -20,7 +20,7 @@ export default defineExtension({
   nav: [
     {
       id: "blog-cms",
-      label: "Blog-CMS",
+      label: "Blog",
       href: "/blog",
       icon: "book-open",
       group: "content",
@@ -51,7 +51,7 @@ export default defineExtension({
   settings: [
     {
       id: "blog-cms",
-      label: "Blog-CMS",
+      label: "Blog",
       island: "@tracht-digital-labs/tds-ext-blog-cms/islands/Settings.astro",
       order: 50,
     },
@@ -69,7 +69,7 @@ export default defineExtension({
     },
   ],
   i18n: {
-    de: { "blog.title": "Blog-CMS", "blog.posts": "Beiträge" },
+    de: { "blog.title": "Blog", "blog.posts": "Beiträge" },
     en: { "blog.title": "Blog CMS", "blog.posts": "Posts" },
   },
 });

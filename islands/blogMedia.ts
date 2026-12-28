@@ -4,6 +4,8 @@ export interface BlogImage {
   key: string;
   filename: string;
   alt: string;
+  /** Made with AI: the blog says so on the picture. */
+  aiGenerated: boolean;
   width: number;
   height: number;
   sizeBytes: number;
@@ -23,6 +25,9 @@ const MAX_EDGE = 1920;
  */
 export const imageUrl = (image: Pick<BlogImage, "key" | "width" | "height">): string =>
   apiUrl(`/content/blog-media/${image.key}?size=${image.width}x${image.height}`);
+
+/** The library key inside an image's public address. */
+export const imageKey = (url: string): string | null => /\/content\/blog-media\/([a-f0-9]{24})/.exec(url)?.[1] ?? null;
 
 export const imageMarkdown = (image: BlogImage): string => `![${image.alt}](${imageUrl(image)})`;
 

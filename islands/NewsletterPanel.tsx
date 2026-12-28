@@ -26,7 +26,7 @@ export default function NewsletterPanel() {
 
   if (query.loading) return <p><Spinner /></p>;
   if (query.error && !blog) return <Alert>Blogs konnten nicht geladen werden ({query.error.message}).</Alert>;
-  if (!blog) return <p className="tds-empty">Noch kein Blog verbunden. Blogs werden unter Einstellungen → Blog-CMS hinzugefügt.</p>;
+  if (!blog) return <p className="tds-empty">Noch kein Blog verbunden. Blogs werden unter Einstellungen → Blog hinzugefügt.</p>;
 
   return (
     <div className="tds-stack">

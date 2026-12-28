@@ -81,6 +81,7 @@ final class MediaRoutes
                 'key' => $key,
                 'filename' => $filename,
                 'alt' => $alt,
+                'aiGenerated' => false,
                 'width' => $image['width'],
                 'height' => $image['height'],
                 'sizeBytes' => strlen($bytes),
@@ -93,7 +94,13 @@ final class MediaRoutes
             if (!$media->exists($blogId, (string) $args['key'])) {
                 return self::json($res, ['error' => 'Not found'], 404);
             }
-            $media->setAlt($blogId, (string) $args['key'], self::alt((array) $req->getParsedBody()));
+            $body = (array) $req->getParsedBody();
+            $media->describe(
+                $blogId,
+                (string) $args['key'],
+                array_key_exists('alt', $body) ? self::alt($body) : null,
+                is_bool($body['aiGenerated'] ?? null) ? $body['aiGenerated'] : null,
+            );
             return self::json($res, ['ok' => true]);
         }));
 
@@ -149,6 +156,7 @@ final class MediaRoutes
             'key' => (string) $row['media_key'],
             'filename' => (string) $row['filename'],
             'alt' => (string) $row['alt'],
+            'aiGenerated' => (bool) $row['ai_generated'],
             'width' => (int) $row['width'],
             'height' => (int) $row['height'],
             'sizeBytes' => (int) $row['size_bytes'],

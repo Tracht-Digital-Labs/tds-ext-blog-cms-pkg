@@ -2,14 +2,15 @@ import { useRef, useState } from "react";
 import { Alert, ConfirmDialog, Spinner, TabPanel, Tabs, toast } from "@tracht-digital-labs/tds-shared/components";
 import { Collapse } from "@tracht-digital-labs/tds-shared/motion/react";
 import { apiFetch, sendJson } from "@tracht-digital-labs/tds-shared/api";
+import { useCachedJson } from "@tracht-digital-labs/tds-shared/data";
 import { FileDropZone } from "@tracht-digital-labs/tds-shared/dropzone";
 // The escape-first renderer lives in tds-shared: the customer wiki renders
 // handbook articles with the same function, and an XSS boundary must not
 // exist twice.
 import { renderMarkdown } from "@tracht-digital-labs/tds-shared/markdown";
 import type { Author } from "./AuthorManager";
-import { IMAGE_ACCEPT, imageMarkdown, imageUrl, insertBlock, type BlogImage } from "./blogMedia";
-import MediaLibrary, { uploadImage } from "./MediaLibrary";
+import { IMAGE_ACCEPT, imageKey, imageMarkdown, imageUrl, insertBlock, type BlogImage } from "./blogMedia";
+import MediaLibrary, { AiMark, uploadImage } from "./MediaLibrary";
 import { isImageUrl, slugFromTitle, type PostDraft } from "./post";
 import { answerProblem, cleanFaq } from "./postAnswer";
 import { PostAnswerFields } from "./PostAnswerFields";
@@ -366,6 +367,9 @@ function CoverField({
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const chosen = isImageUrl(value);
+  const key = chosen ? imageKey(value) : null;
+  const library = useCachedJson<{ media: BlogImage[] }>(open && key ? `/blogs/${blogKey}/media` : null);
+  const image = library.data?.media.find((m) => m.key === key);
 
   const choose = (image: BlogImage) => {
     onChange(imageUrl(image));
@@ -401,12 +405,18 @@ function CoverField({
         <div className="grid gap-4 sm:grid-cols-2 max-w-3xl">
           {COVER_CROPS.map(([where, crop]) => (
             <figure key={where} className="tds-stack tds-stack--tight">
-              <img src={value} alt={`Titelbild-Vorschau: ${where}`} className={`w-full object-cover ${crop}`} />
+              <span className="relative block">
+                <img src={value} alt={`Titelbild-Vorschau: ${where}`} className={`w-full object-cover ${crop}`} />
+                {image?.aiGenerated ? (
+                  <span className="absolute right-2 bottom-2 px-2 rounded bg-black/65 text-white text-xs">KI-Bild</span>
+                ) : null}
+              </span>
               <figcaption className="marginalia">{where}</figcaption>
             </figure>
           ))}
         </div>
       ) : null}
+      {image ? <AiMark blogKey={blogKey} image={image} /> : null}
       {value !== "" && !chosen ? <p className="marginalia">Hinterlegter Bild-Hinweis: {value}</p> : null}
       {value === "" ? <p className="marginalia">Ohne eigenes Titelbild gestaltet der Blog eines aus dem Titel.</p> : null}
       <FileDropZone

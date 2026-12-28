@@ -21,7 +21,7 @@ final class MediaRepository
     public function all(int $blogId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT media_key, filename, alt, mime_type, width, height, size_bytes, created_at
+            'SELECT media_key, filename, alt, ai_generated, mime_type, width, height, size_bytes, created_at
              FROM blog_media WHERE blog_id = :b ORDER BY id DESC'
         );
         $stmt->execute([':b' => $blogId]);
@@ -78,10 +78,21 @@ final class MediaRepository
         return $stmt->fetchColumn() !== false;
     }
 
-    public function setAlt(int $blogId, string $key, string $alt): void
+    /** Null leaves a value as it is. */
+    public function describe(int $blogId, string $key, ?string $alt, ?bool $aiGenerated): void
     {
-        $this->pdo->prepare('UPDATE blog_media SET alt = :a WHERE blog_id = :b AND media_key = :k')
-            ->execute([':a' => $alt, ':b' => $blogId, ':k' => $key]);
+        $this->pdo->prepare(
+            'UPDATE blog_media SET alt = COALESCE(:a, alt), ai_generated = COALESCE(:ai, ai_generated)
+             WHERE blog_id = :b AND media_key = :k'
+        )->execute([':a' => $alt, ':ai' => $aiGenerated === null ? null : (int) $aiGenerated, ':b' => $blogId, ':k' => $key]);
+    }
+
+    /** @return list<string> the keys of the images marked as made with AI */
+    public function aiKeys(int $blogId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT media_key FROM blog_media WHERE blog_id = :b AND ai_generated = 1');
+        $stmt->execute([':b' => $blogId]);
+        return array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     public function delete(int $blogId, string $key): bool

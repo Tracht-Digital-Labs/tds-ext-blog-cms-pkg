@@ -27,7 +27,7 @@ interface Blog {
   name: string;
   /**
    * Origin of the public blog whose page cache a save rebuilds. Configured
-   * under Einstellungen → Blog-CMS, not here.
+   * under Einstellungen → Blog, not here.
    */
   cache_url?: string | null;
 }
@@ -37,7 +37,7 @@ interface Blog {
  *
  * ### What is deliberately NOT here any more
  *
- * Adding and connecting a blog moved to **Einstellungen → Blog-CMS**
+ * Adding and connecting a blog moved to **Einstellungen → Blog**
  * (`BlogRegistry.tsx`). Connection controls were sitting above the article list, on
  * the screen someone opens to write. This one answers a single question: what
  * does this article say.
@@ -82,7 +82,7 @@ export default function BlogsList() {
       <div className="tds-empty">
         <p>Noch kein Blog verbunden.</p>
         <p className="marginalia">
-          Blogs werden unter <a className="link-underline" href="/einstellungen">Einstellungen → Blog-CMS</a>{" "}
+          Blogs werden unter <a className="link-underline" href="/einstellungen">Einstellungen → Blog</a>{" "}
           hinzugefügt. Dort liegt auch, wohin ein veröffentlichter Beitrag den Seiten-Cache
           schickt.
         </p>
@@ -177,7 +177,7 @@ function BlogPosts({ blog }: { blog: Blog }) {
     } else if (res.status === 503) {
       // A missing key is a CONFIGURATION problem, not a transient outcome —
       // it stays on screen until someone sets the key.
-      setBackfillStatus("Automatische Übersetzung ist nicht konfiguriert (Einstellungen → Blog-CMS).");
+      setBackfillStatus("Automatische Übersetzung ist nicht konfiguriert (Einstellungen → Blog).");
     } else {
       setBackfillStatus(null);
       toast.danger(`Übersetzungslauf fehlgeschlagen (HTTP ${res.status}).`);
@@ -205,9 +205,9 @@ function BlogPosts({ blog }: { blog: Blog }) {
     } else if (res.status === 422) {
       // A persistent configuration gap, so it stays on screen: a vanishing
       // message would leave the operator pressing a button that can never work.
-      setCacheStatus("Für diesen Blog ist keine Adresse hinterlegt (Einstellungen → Blog-CMS).");
+      setCacheStatus("Für diesen Blog ist keine Adresse hinterlegt (Einstellungen → Blog).");
     } else if (res.status === 503) {
-      setCacheStatus("Der Seiten-Cache ist nicht vollständig konfiguriert (Token unter Einstellungen → Blog-CMS prüfen).");
+      setCacheStatus("Der Seiten-Cache ist nicht vollständig konfiguriert (Token unter Einstellungen → Blog prüfen).");
     } else {
       setCacheStatus(null);
       toast.danger(`Cache-Neubau fehlgeschlagen (HTTP ${res.status}).`);
@@ -321,7 +321,7 @@ function BlogPosts({ blog }: { blog: Blog }) {
       <TabPanel idPrefix="blog" id="translation" active={tab === "translation"} className="tds-stack">
         <p className="marginalia">
           Beim Speichern eines veröffentlichten Beitrags wird die Gegensprache per DeepL
-          erzeugt (Schlüssel unter Einstellungen → Blog-CMS). Vorhandene Beiträge lassen
+          erzeugt (Schlüssel unter Einstellungen → Blog). Vorhandene Beiträge lassen
           sich hier nachziehen.
         </p>
         <Collapse open={Boolean(backfillStatus)}>

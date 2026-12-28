@@ -43,6 +43,25 @@ final class MediaFile
         return ['mime' => self::TYPES[$info[2]], 'width' => $info[0], 'height' => $info[1]];
     }
 
+    /**
+     * Add `&ai=1` to the address of every image in `$text` that is marked as
+     * made with AI. The blog draws its label from the address. Done on every
+     * read, so a mark set later also reaches articles written before.
+     *
+     * @param list<string> $aiKeys
+     */
+    public static function markAi(string $text, array $aiKeys): string
+    {
+        if ($aiKeys === []) {
+            return $text;
+        }
+        return (string) preg_replace(
+            '~/content/blog-media/(?:' . implode('|', $aiKeys) . ')\?size=\d+x\d+(?!&ai=)~',
+            '$0&ai=1',
+            $text,
+        );
+    }
+
     /** A file name safe to store and to show: anything outside `[A-Za-z0-9._-]` becomes `_`. */
     public static function sanitizeFilename(string $name): string
     {

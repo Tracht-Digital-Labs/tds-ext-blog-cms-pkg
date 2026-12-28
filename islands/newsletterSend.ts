@@ -4,7 +4,7 @@ import { describeFailure, sendJson } from "@tracht-digital-labs/tds-shared/api";
 export async function sendFailure(res: Response | null, action: string): Promise<string> {
   const body = (await res?.clone().json().catch(() => null)) as { code?: string } | null | undefined;
   if (body?.code === "mailer") return "Es ist kein E-Mail-Versand eingerichtet (Einstellungen → E-Mail (SMTP)).";
-  if (body?.code === "origin") return "Der Blog ist nicht verbunden (Einstellungen → Blog-CMS). Ohne seine Adresse gibt es keine Links für die E-Mail.";
+  if (body?.code === "origin") return "Der Blog ist nicht verbunden (Einstellungen → Blog). Ohne seine Adresse gibt es keine Links für die E-Mail.";
   return describeFailure(res, action);
 }
 

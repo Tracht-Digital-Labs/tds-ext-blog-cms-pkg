@@ -53,9 +53,12 @@ export async function shrinkImage(file: File): Promise<File> {
   canvas.height = height;
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.85));
+  const encode = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.85));
+  let blob = await encode("image/webp");
+  // A browser without a WebP encoder answers with PNG, which is far too large
+  // for a photo. A PNG stays one, because JPEG would lose its transparency.
+  if (blob !== null && blob.type !== "image/webp" && file.type !== "image/png") blob = await encode("image/jpeg");
   if (blob === null) throw new Error("encode failed");
-  // Browsers without a WebP encoder answer with PNG.
-  const extension = blob.type === "image/webp" ? "webp" : "png";
+  const extension = { "image/webp": "webp", "image/jpeg": "jpg" }[blob.type] ?? "png";
   return new File([blob], `${file.name.replace(/\.[^.]*$/, "")}.${extension}`, { type: blob.type });
 }

@@ -10,6 +10,7 @@ server-side when rendering; never from a visitor's browser.
 | `GET /content/blog` | Published list; `lang`, `limit`, `cursor` |
 | `GET /content/blog/popular` | Newest posts (there is no view counter) |
 | `GET /content/blog/{slug:[a-z0-9-]+}` | One post |
+| `GET /content/blog-media/{key:[a-f0-9]{24}}` | An article image. The exception: loaded by readers' browsers, so without a site key |
 | `GET /content/topics` | `null` |
 | `GET /content/snippets` | `[]` |
 

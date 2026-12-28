@@ -30,6 +30,10 @@ version while every product build composes the current one. Keep these in mind:
 | Suite | Covers |
 |---|---|
 | `islands/BlogsList.test.tsx` | Blog and post CRUD through the real UI against a URL/method-matching fetch stub: exact request payloads (trimming, `?lang=` on delete), 503/422 copy, selection, targeted cache requests, honest save/cache outcomes |
+| `islands/post.test.ts`, `islands/blogMedia.test.ts` | Grouping, filters, slug from title; inserting an image, scaling |
+| `php/tests/MediaRoutesTest.php` | Accepted formats; images stay outside the site key |
+| `php/tests/MediaDatabaseTest.php` | Upload to delete through the routes against MySQL, schema from the migrations (needs `TDS_TEST_DB_DSN`, empty database) |
+| `php/tests/DeeplMarkdownTest.php` | What the translation may change in a markdown body |
 | `islands/BlogRegistry.test.tsx` | Settings-only registry: immutable key validation, per-blog connection and cache configuration |
 | `islands/BlogSettings.test.tsx` | Masked secrets never round-trip to the DOM; blank secret = keep |
 | `src/index.test.ts` + `tests/packaging.test.ts` | Every referenced permission declared; every specifier resolves, is in `exports` and in `files` |

@@ -14,6 +14,7 @@ declare(strict_types=1);
 $blog = ['in' => 'path', 'name' => 'blog', 'type' => 'slug', 'required' => true, 'description' => 'Blog-Schlüssel (Kebab).'];
 $slug = ['in' => 'path', 'name' => 'slug', 'type' => 'slug', 'required' => true, 'description' => 'Slug des Beitrags (Kebab). Er ist zusammen mit der Sprache der Schlüssel.'];
 $langQuery = ['in' => 'query', 'name' => 'lang', 'type' => 'de|en', 'description' => 'Sprache; Vorgabe `de`.'];
+$mediaKey = ['in' => 'path', 'name' => 'key', 'type' => 'string', 'required' => true, 'description' => 'Der Schlüssel des Bilds, 24 Hex-Zeichen.'];
 
 return [
     [
@@ -271,6 +272,91 @@ return [
             ['status' => 200, 'description' => '`{ok: true}`'],
             ['status' => 401, 'description' => 'Keine Sitzung.'],
             ['status' => 403, 'description' => 'Kein `blog:write`.'],
+        ],
+    ],
+    [
+        'method' => 'GET',
+        'pattern' => '/content/blog-media/{key:[a-f0-9]{24}}',
+        'tag' => 'Öffentlich',
+        'summary' => 'Ein Bild aus einem Beitrag',
+        'description' => 'Wird von den Browsern der Leser und von Vorschau-Crawlern geladen und '
+            . 'liegt deshalb bewusst außerhalb der Routen, die einen Site-Key verlangen. '
+            . 'Ein neuer Upload bekommt eine neue Adresse, das Bild darf dauerhaft im Cache bleiben.',
+        'auth' => 'public',
+        'params' => [$mediaKey],
+        'responses' => [
+            ['status' => 200, 'description' => 'Das Bild (JPEG, PNG oder WebP).'],
+            ['status' => 404, 'description' => 'Kein Bild unter dieser Adresse.'],
+        ],
+    ],
+    [
+        'method' => 'GET',
+        'pattern' => '/blogs/{blog:[a-z0-9-]+}/media',
+        'tag' => 'Bilder',
+        'summary' => 'Bilder eines Blogs',
+        'permission' => 'blog:read',
+        'params' => [$blog],
+        'responses' => [
+            ['status' => 200, 'description' => '`{media: [{key, filename, alt, width, height, sizeBytes, usedIn}]}`; `usedIn` nennt die Slugs der Beiträge, die das Bild zeigen.'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Kein `blog:read`.'],
+            ['status' => 404, 'description' => 'Unbekannter Blog.'],
+        ],
+    ],
+    [
+        'method' => 'POST',
+        'pattern' => '/blogs/{blog:[a-z0-9-]+}/media',
+        'tag' => 'Bilder',
+        'summary' => 'Bild hochladen',
+        'description' => 'Multipart. Das Format wird an den Bytes erkannt, nicht am Dateinamen.',
+        'permission' => 'blog:write',
+        'params' => [
+            $blog,
+            ['in' => 'body', 'name' => 'file', 'type' => 'file', 'required' => true, 'description' => 'JPEG, PNG oder WebP, höchstens 3 MB.'],
+            ['in' => 'body', 'name' => 'alt', 'type' => 'string', 'description' => 'Bildbeschreibung, höchstens 300 Zeichen.'],
+        ],
+        'responses' => [
+            ['status' => 201, 'description' => '`{media: {...}}`'],
+            ['status' => 400, 'description' => 'Keine oder eine unvollständige Datei.'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Kein `blog:write`.'],
+            ['status' => 404, 'description' => 'Unbekannter Blog.'],
+            ['status' => 413, 'description' => 'Größer als 3 MB.'],
+            ['status' => 415, 'description' => 'Kein JPEG, PNG oder WebP.'],
+        ],
+    ],
+    [
+        'method' => 'PUT',
+        'pattern' => '/blogs/{blog:[a-z0-9-]+}/media/{key:[a-f0-9]{24}}',
+        'tag' => 'Bilder',
+        'summary' => 'Bildbeschreibung ändern',
+        'description' => 'Gilt für künftiges Einfügen. In bestehenden Beiträgen steht die Beschreibung im Text.',
+        'permission' => 'blog:write',
+        'params' => [
+            $blog,
+            $mediaKey,
+            ['in' => 'body', 'name' => 'alt', 'type' => 'string', 'description' => 'Bildbeschreibung, höchstens 300 Zeichen.'],
+        ],
+        'responses' => [
+            ['status' => 200, 'description' => '`{ok: true}`'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Kein `blog:write`.'],
+            ['status' => 404, 'description' => 'Unbekannter Blog oder unbekanntes Bild.'],
+        ],
+    ],
+    [
+        'method' => 'DELETE',
+        'pattern' => '/blogs/{blog:[a-z0-9-]+}/media/{key:[a-f0-9]{24}}',
+        'tag' => 'Bilder',
+        'summary' => 'Bild löschen',
+        'permission' => 'blog:write',
+        'params' => [$blog, $mediaKey],
+        'responses' => [
+            ['status' => 200, 'description' => '`{ok: true}`'],
+            ['status' => 401, 'description' => 'Keine Sitzung.'],
+            ['status' => 403, 'description' => 'Kein `blog:write`.'],
+            ['status' => 404, 'description' => 'Unbekannter Blog oder unbekanntes Bild.'],
+            ['status' => 409, 'description' => 'Ein Beitrag zeigt das Bild noch; `usedIn` nennt die Slugs.'],
         ],
     ],
     [

@@ -78,7 +78,7 @@ entries in `editorialCovers.json` and `imageCatalog.json` of the landing page an
 
 ## `php/tests/SeedContentTest.php`
 
-Reads the constants from the migration files (through a stub for Phinx's base class) and checks
+Reads the constants from the migration files and checks
 what otherwise fails silently: DE/EN completeness, `published_at` shape, tags usable as URL
 segments, column limits, effective meta descriptions within 80–160, no dead entry in the refresh
 map, `draft = 0` / `machine_translated = 0` in every INSERT (PostSeeder's included), file-name ↔

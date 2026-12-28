@@ -16,7 +16,6 @@ final class FirstPersonDeTest extends TestCase
 
     public static function setUpBeforeClass(): void
     {
-        require_once __DIR__ . '/stubs/PhinxAbstractMigration.php';
         require_once self::MIGRATIONS . '/20260728000032_blog_cms_first_person_de.php';
         require_once self::MIGRATIONS . '/20260728000033_blog_cms_first_person_de_retry.php';
     }

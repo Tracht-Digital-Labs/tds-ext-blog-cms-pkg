@@ -275,6 +275,26 @@ describe("scheduled posts in the list", () => {
   });
 });
 
+describe("visitor numbers in the list", () => {
+  it("shows them for each published version, never for a draft or a scheduled one", async () => {
+    const row = { slug: "seo", title: "SEO", draft: 0, machine_translated: 0, published_at: "2026-01-02 09:00:00" };
+    respond(/\/blogs\/haupt\/posts$/, {
+      posts: [
+        { ...row, lang: "de" },
+        { ...row, lang: "en" },
+        { ...row, slug: "entwurf", title: "Entwurf", lang: "de", draft: 1 },
+        { ...row, slug: "bald", title: "Bald", lang: "de", published_at: "2090-01-02 09:00:00" },
+      ],
+    });
+    respond(/\/blog\/authors$/, { authors: [] });
+    respond(/^\/analytics\/pages\?host=/, { pages: [{ path: "/seo", pageviews: 12, avgTimeMs: 90000 }], total: 1 });
+    await renderList([{ ...BLOG, cache_url: "https://blog.example.test" }]);
+    expect(await screen.findByText("DE: 12 Aufrufe in 30 Tagen · Ø 1:30 min")).toBeTruthy();
+    const links = screen.getAllByRole("link", { name: /^Statistik zu/ });
+    expect(links.map((l) => new URL(l.getAttribute("href")!, "https://x.test").searchParams.get("path"))).toEqual(["/seo", "/en/seo"]);
+  });
+});
+
 describe("the post editor", () => {
   /** Open a blog and start a new post. */
   async function newPost() {

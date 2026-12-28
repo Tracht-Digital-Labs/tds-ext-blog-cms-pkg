@@ -3,6 +3,7 @@ import { Alert, Spinner, TabPanel, Tabs, toast } from "@tracht-digital-labs/tds-
 import { AnimatedItem, AnimatedList, Collapse, Presence, TabIndicator } from "@tracht-digital-labs/tds-shared/motion/react";
 import { apiFetch, sendJson } from "@tracht-digital-labs/tds-shared/api";
 import { invalidate, staleClass, useCachedJson } from "@tracht-digital-labs/tds-shared/data";
+import { PageStats, usePageStats, type StatsPage } from "@tracht-digital-labs/tds-shared/admin";
 import AuthorManager, { type Author } from "./AuthorManager";
 import MediaLibrary from "./MediaLibrary";
 import {
@@ -294,6 +295,7 @@ function BlogPosts({ blog }: { blog: Blog }) {
         ) : (
           <ArticleList
             articles={articles}
+            origin={blog.cache_url}
             stale={postsQuery.stale}
             filter={filter}
             onFilter={setFilter}
@@ -354,6 +356,7 @@ const STATUS_FILTERS: ReadonlyArray<readonly [StatusFilter, string]> = [
 /** The articles, one row each: what it is on the left, what can be done on the right. */
 function ArticleList({
   articles,
+  origin,
   stale,
   filter,
   onFilter,
@@ -362,6 +365,8 @@ function ArticleList({
   onRebuild,
 }: {
   articles: Article[];
+  /** Address of the public blog; its visitor numbers stand beside each article. */
+  origin: string | null | undefined;
   stale: boolean;
   filter: ArticleFilter;
   onFilter: (filter: ArticleFilter) => void;
@@ -369,6 +374,7 @@ function ArticleList({
   onTranslate: (article: Article, lang: string) => void;
   onRebuild: (slug: string) => void;
 }) {
+  const stats = usePageStats(origin);
   if (articles.length === 0) return <p className="tds-empty">Noch keine Beiträge.</p>;
 
   const categories = [...new Set(articles.flatMap((a) => a.versions.map((v) => v.category ?? "")))].filter(Boolean).sort();
@@ -432,6 +438,7 @@ function ArticleList({
                       <VersionStatus key={version.lang} version={version} />
                     ))}
                   </span>
+                  <PageStats stats={stats} pages={publicPages(article)} name={article.title} />
                 </div>
               </div>
               <div className="tds-toolbar">
@@ -477,6 +484,13 @@ function ArticleList({
       )}
     </>
   );
+}
+
+/** The published language versions; a draft and a scheduled article have no page yet. */
+function publicPages(article: Article): StatsPage[] {
+  return article.versions
+    .filter((v) => !v.draft && !isScheduled(v))
+    .map((v) => ({ path: `${v.lang === "en" ? "/en" : ""}/${v.slug}`, label: v.lang.toUpperCase() }));
 }
 
 function VersionStatus({ version }: { version: PostMeta }) {

@@ -27,7 +27,7 @@ export default function ShortLinkPicker({ onPick }: { onPick: (markdown: string)
   };
 
   return (
-    <span className="tds-row">
+    <>
       <select
         className="field-boxed"
         aria-label="Affiliate-Link wählen"
@@ -44,6 +44,6 @@ export default function ShortLinkPicker({ onPick }: { onPick: (markdown: string)
       <button type="button" className="btn btn-ghost" disabled={slug === ""} onClick={insert}>
         Link einfügen
       </button>
-    </span>
+    </>
   );
 }

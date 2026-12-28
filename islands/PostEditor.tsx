@@ -1,14 +1,15 @@
 import { useRef, useState } from "react";
-import { Alert, ConfirmDialog, TabPanel, Tabs, toast } from "@tracht-digital-labs/tds-shared/components";
+import { Alert, ConfirmDialog, Spinner, TabPanel, Tabs, toast } from "@tracht-digital-labs/tds-shared/components";
 import { Collapse } from "@tracht-digital-labs/tds-shared/motion/react";
 import { apiFetch, sendJson } from "@tracht-digital-labs/tds-shared/api";
+import { FileDropZone } from "@tracht-digital-labs/tds-shared/dropzone";
 // The escape-first renderer lives in tds-shared: the customer wiki renders
 // handbook articles with the same function, and an XSS boundary must not
 // exist twice.
 import { renderMarkdown } from "@tracht-digital-labs/tds-shared/markdown";
 import type { Author } from "./AuthorManager";
-import { imageMarkdown, imageUrl, insertBlock } from "./blogMedia";
-import MediaLibrary from "./MediaLibrary";
+import { IMAGE_ACCEPT, imageMarkdown, imageUrl, insertBlock, type BlogImage } from "./blogMedia";
+import MediaLibrary, { uploadImage } from "./MediaLibrary";
 import { isImageUrl, slugFromTitle, type PostDraft } from "./post";
 import { answerProblem, cleanFaq } from "./postAnswer";
 import { PostAnswerFields } from "./PostAnswerFields";
@@ -342,7 +343,13 @@ export default function PostEditor({
   );
 }
 
-/** The article's cover: the chosen image, or the library to choose one from. */
+/** How the blog crops the cover (Article.astro and listing.css in tds-blog-frontend). */
+const COVER_CROPS = [
+  ["Im Artikel", "aspect-[3/2]"],
+  ["In der Übersicht", "aspect-video"],
+] as const;
+
+/** The article's cover: a preview as the blog crops it, a drop zone, and the library to reuse an image. */
 function CoverField({
   blogKey,
   value,
@@ -356,7 +363,24 @@ function CoverField({
   onChange: (value: string) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const chosen = isImageUrl(value);
+
+  const choose = (image: BlogImage) => {
+    onChange(imageUrl(image));
+    setChoosing(false);
+    setProblem(null);
+  };
+
+  const upload = async (file: File) => {
+    setProblem(null);
+    setUploading(true);
+    const result = await uploadImage(blogKey, file);
+    setUploading(false);
+    if (result.image) choose(result.image);
+    else setProblem(result.problem);
+  };
 
   return (
     <section className="tds-stack tds-stack--tight">
@@ -364,7 +388,7 @@ function CoverField({
         <h3>Titelbild</h3>
         <div className="tds-toolbar">
           <button type="button" className="btn btn-ghost" aria-expanded={choosing} onClick={() => setChoosing((v) => !v)}>
-            {chosen ? "Anderes Bild wählen" : "Bild wählen"}
+            Aus vorhandenen wählen
           </button>
           {value !== "" ? (
             <button type="button" className="btn btn-ghost" onClick={() => onChange("")}>
@@ -373,20 +397,33 @@ function CoverField({
           ) : null}
         </div>
       </div>
-      {chosen ? <img src={value} alt="Gewähltes Titelbild" className="w-full max-w-md object-cover" /> : null}
+      {chosen ? (
+        <div className="grid gap-4 sm:grid-cols-2 max-w-3xl">
+          {COVER_CROPS.map(([where, crop]) => (
+            <figure key={where} className="tds-stack tds-stack--tight">
+              <img src={value} alt={`Titelbild-Vorschau: ${where}`} className={`w-full object-cover ${crop}`} />
+              <figcaption className="marginalia">{where}</figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : null}
       {value !== "" && !chosen ? <p className="marginalia">Hinterlegter Bild-Hinweis: {value}</p> : null}
       {value === "" ? <p className="marginalia">Ohne eigenes Titelbild gestaltet der Blog eines aus dem Titel.</p> : null}
+      <FileDropZone
+        label={chosen ? "Titelbild ersetzen" : "Titelbild auswählen"}
+        hint="oder hierher ziehen · JPEG, PNG oder WebP"
+        activeLabel="Loslassen, um es als Titelbild zu verwenden"
+        accept={IMAGE_ACCEPT}
+        disabled={uploading}
+        onFiles={([file]) => {
+          if (file) void upload(file);
+        }}
+      >
+        {uploading ? <Spinner size="sm" /> : null}
+      </FileDropZone>
+      {problem ? <Alert>{problem}</Alert> : null}
       <Collapse open={open && choosing}>
-        <MediaLibrary
-          blogKey={blogKey}
-          pick={{
-            label: "Als Titelbild",
-            onPick: (image) => {
-              onChange(imageUrl(image));
-              setChoosing(false);
-            },
-          }}
-        />
+        <MediaLibrary blogKey={blogKey} upload={false} pick={{ label: "Als Titelbild", onPick: choose }} />
       </Collapse>
     </section>
   );

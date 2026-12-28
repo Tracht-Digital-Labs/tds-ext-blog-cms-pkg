@@ -12,9 +12,20 @@ export interface MediaPick {
   onPick: (image: BlogImage) => void;
 }
 
+const mediaPath = (blogKey: string) => `/blogs/${blogKey}/media`;
+
 /** The images of a blog: upload, describe, delete, and with `pick` choose one for the article. */
-export default function MediaLibrary({ blogKey, pick }: { blogKey: string; pick?: MediaPick }) {
-  const path = `/blogs/${blogKey}/media`;
+export default function MediaLibrary({
+  blogKey,
+  pick,
+  upload: uploads = true,
+}: {
+  blogKey: string;
+  pick?: MediaPick;
+  /** Off where the page already has a drop zone of its own. */
+  upload?: boolean;
+}) {
+  const path = mediaPath(blogKey);
   const query = useCachedJson<{ media: BlogImage[] }>(path);
   const images = query.data?.media ?? [];
   const [uploading, setUploading] = useState(0);
@@ -27,15 +38,12 @@ export default function MediaLibrary({ blogKey, pick }: { blogKey: string; pick?
     setUploading(files.length);
     let done = 0;
     for (const file of files) {
-      const problem = await uploadImage(path, file);
-      if (problem === null) done += 1;
+      const { problem } = await uploadImage(blogKey, file);
+      if (problem === undefined) done += 1;
       else setProblems((all) => [...all, problem]);
       setUploading((left) => left - 1);
     }
-    if (done > 0) {
-      toast.success(done === 1 ? "Bild hochgeladen." : `${done} Bilder hochgeladen.`);
-      invalidate(path);
-    }
+    if (done > 0) toast.success(done === 1 ? "Bild hochgeladen." : `${done} Bilder hochgeladen.`);
   };
 
   const remove = async () => {
@@ -54,17 +62,19 @@ export default function MediaLibrary({ blogKey, pick }: { blogKey: string; pick?
 
   return (
     <div className="tds-stack">
-      <FileDropZone
-        label="Bilder auswählen"
-        hint="oder hierher ziehen · JPEG, PNG oder WebP"
-        activeLabel="Loslassen zum Hochladen"
-        accept={IMAGE_ACCEPT}
-        multiple
-        disabled={uploading > 0}
-        onFiles={(files) => void upload(files)}
-      >
-        {uploading > 0 ? <Spinner size="sm" /> : null}
-      </FileDropZone>
+      {uploads ? (
+        <FileDropZone
+          label="Bilder auswählen"
+          hint="oder hierher ziehen · JPEG, PNG oder WebP"
+          activeLabel="Loslassen zum Hochladen"
+          accept={IMAGE_ACCEPT}
+          multiple
+          disabled={uploading > 0}
+          onFiles={(files) => void upload(files)}
+        >
+          {uploading > 0 ? <Spinner size="sm" /> : null}
+        </FileDropZone>
+      ) : null}
       {problems.map((problem) => (
         <Alert key={problem}>{problem}</Alert>
       ))}
@@ -90,16 +100,23 @@ export default function MediaLibrary({ blogKey, pick }: { blogKey: string; pick?
   );
 }
 
-/** Upload one image; returns what went wrong, or null. */
-async function uploadImage(path: string, file: File): Promise<string | null> {
+/** Upload one image; returns it, or what went wrong. */
+export async function uploadImage(
+  blogKey: string,
+  file: File,
+): Promise<{ image: BlogImage; problem?: undefined } | { image?: undefined; problem: string }> {
+  const path = mediaPath(blogKey);
   const form = new FormData();
   try {
     form.append("file", await shrinkImage(file));
   } catch {
-    return `${file.name}: Die Datei lässt sich nicht als Bild lesen.`;
+    return { problem: `${file.name}: Die Datei lässt sich nicht als Bild lesen.` };
   }
   const res = await apiFetch(path, { method: "POST", body: form }).catch(() => null);
-  return res?.ok ? null : `${file.name}: ${await describeFailureFrom(res, "Hochladen fehlgeschlagen")}`;
+  if (!res?.ok) return { problem: `${file.name}: ${await describeFailureFrom(res, "Hochladen fehlgeschlagen")}` };
+  const { media } = (await res.json()) as { media: BlogImage };
+  invalidate(path);
+  return { image: media };
 }
 
 function ImageRow({

@@ -29,7 +29,8 @@ use Tds\Frontend\Contract\UserContext;
  */
 final class MediaDatabaseTest extends TestCase
 {
-    private const TABLES = ['blog_media', 'blog_post', 'blog_author', 'blog_topic', 'blog', 'blog_media_phinxlog'];
+    private const TABLES = ['blog_newsletter_delivery', 'blog_newsletter_issue', 'blog_newsletter_subscriber',
+        'blog_media', 'blog_post', 'blog_author', 'blog_topic', 'blog', 'blog_media_phinxlog'];
 
     private PDO $pdo;
     private App $app;

@@ -30,6 +30,8 @@ describe("permissions", () => {
     const ids = manifest.permissions?.map((p) => p.id) ?? [];
     expect(ids).toContain("blog:read");
     expect(ids).toContain("blog:write");
+    expect(ids).toContain("newsletter:read");
+    expect(ids).toContain("newsletter:write");
   });
 
   it("namespaces every permission id", () => {

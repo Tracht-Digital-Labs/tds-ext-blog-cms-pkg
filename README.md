@@ -20,6 +20,9 @@ counterpart language.
   refresh they are dimmed/pulsing (`tds-stale`) and marked `aria-busy`. A failed
   refresh keeps the old rows visible and labels them as possibly stale.
 
+- **Newsletter → `/newsletter`** lists, searches and removes subscribers, and
+  writes, tests and sends issues. It needs the panel's SMTP settings.
+
 ## Page cache versus CI rebuild
 
 These are separate operations:
@@ -49,6 +52,10 @@ does not claim that the public site has already finished rendering.
 - Rebuild configuration/actions: `PUT /blogs/{blog}/rebuild-config`, `POST
   /blogs/{blog}/cache/rebuild`, `POST /blogs/{blog}/rebuild`.
 - Dashboard: `GET /blog/summary`.
+- Newsletter: public `POST /newsletter/subscribe`, `/newsletter/confirm` and
+  `/newsletter/unsubscribe`; subscribers and issues under
+  `/blogs/{blog}/newsletter/*` (`newsletter:read`, `newsletter:write`). See
+  [docs/agents/newsletter.md](docs/agents/newsletter.md).
 - Public read (unauthenticated): `GET /content/blog`, `/content/blog/popular`,
   `/content/blog/{slug}`, `/content/topics` and `/content/snippets`. Only
   published rows are returned; database failures degrade to the documented

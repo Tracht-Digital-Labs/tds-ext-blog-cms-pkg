@@ -26,6 +26,9 @@ PHP: `php/src/Newsletter/`. Panel: `islands/Newsletter*.tsx`. Public pages: tds-
   row with an UPDATE. A claim older than 10 minutes becomes `unclear` and is never retried; `failed` can be.
 - Links use the connected site's origin, then `cache_url`, never the request's host. Tokens sit in the URL fragment.
 
+- The confirmation mail is a template (`NewsletterMail`), editable in the panel. An issue is a fragment: logo, footer and
+  imprint come from the core's mail frame.
+
 ## Limits
 
 - The contract's `Email` has no headers, so mails carry no `List-Unsubscribe`. That needs tds-frontend-contract and

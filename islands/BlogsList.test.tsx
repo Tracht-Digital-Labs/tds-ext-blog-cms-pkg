@@ -866,7 +866,7 @@ describe("managing articles", () => {
 });
 
 describe("images in an article", () => {
-  const IMAGE = { key: "0123456789abcdef01234567", filename: "werkstatt.webp", alt: "Werkstatt", width: 1200, height: 800, sizeBytes: 1000, usedIn: [] };
+  const IMAGE = { key: "0123456789abcdef01234567", filename: "werkstatt.webp", alt: "Werkstatt", aiGenerated: false, width: 1200, height: 800, sizeBytes: 1000, usedIn: [] };
   const url = expect.stringMatching(/^https?:\/\/[^/]+\/content\/blog-media\/0123456789abcdef01234567\?size=1200x800$/);
 
   async function editor(images: unknown[]) {
@@ -939,8 +939,17 @@ describe("images in an article", () => {
     expect(previews.map((img) => img.className.match(/aspect-\S+/)![0])).toEqual(["aspect-[3/2]", "aspect-video"]);
     for (const img of previews) expect(img.getAttribute("src")).toEqual(url);
     expect(screen.getByLabelText(/Titelbild ersetzen/)).toBeTruthy();
+    expect(screen.queryByText("KI-Bild")).toBeNull();
     await u.click(screen.getByRole("button", { name: "Titelbild entfernen" }));
     expect(screen.queryByRole("img", { name: /^Titelbild-Vorschau/ })).toBeNull();
+  });
+
+  it("shows the label on the preview of a cover made with AI", async () => {
+    const u = await editor([{ ...IMAGE, aiGenerated: true }]);
+    await u.click(screen.getByRole("tab", { name: "Titelbild und Angaben" }));
+    await u.click(screen.getByRole("button", { name: "Aus vorhandenen wählen" }));
+    await u.click(await screen.findByRole("button", { name: "werkstatt.webp: Als Titelbild" }));
+    expect(await screen.findAllByText("KI-Bild")).toHaveLength(2);
   });
 
   it("says why a dropped cover was refused and keeps the article without one", async () => {
@@ -977,6 +986,16 @@ describe("images in an article", () => {
 });
 
 describe("the image library", () => {
+  it("marks an image as made with AI and rebuilds the articles that show it", async () => {
+    const image = { key: "a".repeat(24), filename: "a.webp", alt: "A", aiGenerated: false, width: 10, height: 10, sizeBytes: 1, usedIn: ["hallo", "zwei"] };
+    respond(/\/blogs\/haupt\/media$/, { media: [image] }, 200, "GET");
+    const u = await openBlog();
+    await u.click(await screen.findByRole("tab", { name: "Bilder" }));
+    await u.click(await screen.findByRole("checkbox", { name: "a.webp: KI-Bild" }));
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith("/cache/rebuild")).map((c) => c.body)).toEqual([{ slug: "hallo" }, { slug: "zwei" }]));
+    expect(calls.find((c) => c.method === "PUT")).toMatchObject({ url: expect.stringMatching(/\/media\/a{24}$/), body: { aiGenerated: true } });
+  });
+
   it("does not offer to delete an image an article shows", async () => {
     const image = { key: "a".repeat(24), filename: "a.webp", alt: "A", width: 10, height: 10, sizeBytes: 1, usedIn: ["hallo"] };
     respond(/\/blogs\/haupt\/media$/, { media: [image, { ...image, key: "b".repeat(24), filename: "b.webp", usedIn: [] }] }, 200, "GET");

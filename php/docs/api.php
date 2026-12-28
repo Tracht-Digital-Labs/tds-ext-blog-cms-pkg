@@ -297,7 +297,7 @@ return [
         'permission' => 'blog:read',
         'params' => [$blog],
         'responses' => [
-            ['status' => 200, 'description' => '`{media: [{key, filename, alt, width, height, sizeBytes, usedIn}]}`; `usedIn` nennt die Slugs der Beiträge, die das Bild zeigen.'],
+            ['status' => 200, 'description' => '`{media: [{key, filename, alt, aiGenerated, width, height, sizeBytes, usedIn}]}`; `usedIn` nennt die Slugs der Beiträge, die das Bild zeigen.'],
             ['status' => 401, 'description' => 'Keine Sitzung.'],
             ['status' => 403, 'description' => 'Kein `blog:read`.'],
             ['status' => 404, 'description' => 'Unbekannter Blog.'],

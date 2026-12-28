@@ -13,6 +13,7 @@ use Tds\Ext\BlogCms\Domain\PostAnswer;
 use Tds\Ext\BlogCms\Http\MediaRoutes;
 use Tds\Ext\BlogCms\Service\DeeplTranslator;
 use Tds\Ext\BlogCms\Service\TranslationSync;
+use Tds\Ext\BlogCms\Support\MediaFile;
 use Tds\Ext\BlogCms\Support\CacheOrigin;
 use Psr\Container\ContainerInterface;
 use Tds\Frontend\Contract\AbstractModule;
@@ -159,7 +160,7 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
                     $nextCursor = (int) $rows[count($rows) - 1]['id'];
                 }
                 return self::json($res, [
-                    'posts' => array_map([self::class, 'publicShape'], $rows),
+                    'posts' => self::publicShapes($c, (int) $blog['id'], $rows),
                     'nextCursor' => $nextCursor,
                 ]);
             } catch (\Throwable) {
@@ -180,7 +181,7 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
                 $lang = self::publicLang($q['lang'] ?? null);
                 $limit = max(1, min((int) ($q['limit'] ?? 6), 100));
                 $rows = array_slice($repo->publicPosts((int) $blog['id'], $lang, $limit, null), 0, $limit);
-                return self::json($res, ['posts' => array_map([self::class, 'publicShape'], $rows)]);
+                return self::json($res, ['posts' => self::publicShapes($c, (int) $blog['id'], $rows)]);
             } catch (\Throwable) {
                 return self::json($res, ['posts' => []]);
             }
@@ -195,7 +196,7 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
                 if ($row === null) {
                     return self::json($res, ['error' => 'Post not found'], 404);
                 }
-                return self::json($res, ['post' => self::publicShape($row)]);
+                return self::json($res, ['post' => self::publicShapes($c, (int) $blog['id'], [$row])[0]]);
             } catch (\Throwable) {
                 return self::json($res, ['error' => 'Post not found'], 404);
             }
@@ -825,6 +826,31 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
     {
         $v = is_string($value) ? strtolower($value) : '';
         return in_array($v, self::LANGS, true) ? $v : null;
+    }
+
+    /**
+     * The rows as the public sites read them, with the images made with AI marked.
+     *
+     * @param array<int,array<string,mixed>> $rows
+     * @return list<array<string,mixed>>
+     */
+    private static function publicShapes(?ContainerInterface $c, int $blogId, array $rows): array
+    {
+        try {
+            $aiKeys = $c->get(MediaRepository::class)->aiKeys($blogId);
+        } catch (\Throwable $e) {
+            // An article without the label beats no article.
+            error_log('[blog-cms] AI marks not read: ' . $e->getMessage());
+            $aiKeys = [];
+        }
+        return array_values(array_map(static function (array $row) use ($aiKeys): array {
+            foreach (['cover_hint', 'body'] as $field) {
+                if (isset($row[$field])) {
+                    $row[$field] = MediaFile::markAi((string) $row[$field], $aiKeys);
+                }
+            }
+            return self::publicShape($row);
+        }, $rows));
     }
 
     /**

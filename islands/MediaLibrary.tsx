@@ -84,7 +84,7 @@ export default function MediaLibrary({
       {images.length > 0 ? (
         <ul className="tds-list">
           {images.map((image) => (
-            <ImageRow key={image.key} path={path} image={image} pick={pick} onRemove={() => setRemoving(image)} />
+            <ImageRow key={image.key} blogKey={blogKey} image={image} pick={pick} onRemove={() => setRemoving(image)} />
           ))}
         </ul>
       ) : null}
@@ -119,17 +119,54 @@ export async function uploadImage(
   return { image: media };
 }
 
+/**
+ * The mark "made with AI". It belongs to the image, so every article that shows
+ * it gets the label; their cached pages are rebuilt.
+ */
+export function AiMark({ blogKey, image }: { blogKey: string; image: BlogImage }) {
+  const [busy, setBusy] = useState(false);
+
+  const save = async (aiGenerated: boolean) => {
+    setBusy(true);
+    const res = await sendJson(`${mediaPath(blogKey)}/${image.key}`, "PUT", { aiGenerated }).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) {
+      toast.danger(describeFailure(res, "KI-Markierung nicht gespeichert"));
+      return;
+    }
+    toast.success(aiGenerated ? "Als KI-Bild markiert." : "KI-Markierung entfernt.");
+    invalidate(mediaPath(blogKey));
+    for (const slug of image.usedIn) {
+      await sendJson(`/blogs/${blogKey}/cache/rebuild`, "POST", { slug }).catch(() => null);
+    }
+  };
+
+  return (
+    <label className="tds-row">
+      <input
+        type="checkbox"
+        aria-label={`${image.filename}: KI-Bild`}
+        checked={image.aiGenerated}
+        disabled={busy}
+        onChange={(e) => void save(e.target.checked)}
+      />
+      <span>KI-Bild (wird im Blog auf dem Bild gekennzeichnet)</span>
+    </label>
+  );
+}
+
 function ImageRow({
-  path,
+  blogKey,
   image,
   pick,
   onRemove,
 }: {
-  path: string;
+  blogKey: string;
   image: BlogImage;
   pick?: MediaPick;
   onRemove: () => void;
 }) {
+  const path = mediaPath(blogKey);
   const [alt, setAlt] = useState(image.alt);
   const described = alt.trim() !== "";
 
@@ -160,6 +197,7 @@ function ImageRow({
               onBlur={() => void saveAlt()}
             />
           </label>
+          <AiMark blogKey={blogKey} image={image} />
           <span className="marginalia break-all">
             {image.filename} · {image.width} × {image.height} ·{" "}
             {image.usedIn.length > 0 ? `verwendet in ${image.usedIn.join(", ")}` : "nicht verwendet"}

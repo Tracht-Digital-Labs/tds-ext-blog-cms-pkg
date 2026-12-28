@@ -7,11 +7,11 @@ counterpart language.
 
 ## Panel workflow
 
-- **Einstellungen → Blog-CMS** is the only place a blog is registered. It owns
+- **Einstellungen → Blog** is the only place a blog is registered. It owns
   the immutable blog key, display name, CI repository/workflow and public
   page-cache origin. DeepL, CI and page-cache tokens are stored there as masked
   runtime secrets.
-- **Blog-CMS → `/blog`** is the writing surface. It auto-selects the sole blog or
+- **Blog → `/blog`** is the writing surface. It auto-selects the sole blog or
   offers a blog picker, then lists articles and opens the selected article in the
   markdown editor. Blog registration and deployment fields intentionally do not
   appear here.

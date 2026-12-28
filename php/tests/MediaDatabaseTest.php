@@ -18,6 +18,7 @@ use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Tds\Ext\BlogCms\BlogCmsModule;
 use Tds\Frontend\Contract\ModuleRegistry;
+use Tds\Frontend\Contract\SiteConnectionIdentity;
 use Tds\Frontend\Contract\UserContext;
 
 /**
@@ -59,7 +60,12 @@ final class MediaDatabaseTest extends TestCase
         $user = $this->createMock(UserContext::class);
         $user->method('isAuthenticated')->willReturn(true);
         $user->method('has')->willReturn(true);
-        $container = new Container([PDO::class => $this->pdo, UserContext::class => $user]);
+        $container = new Container([
+            PDO::class => $this->pdo,
+            UserContext::class => $user,
+            // The core binds the site that asks; here the one that shows this blog.
+            SiteConnectionIdentity::class => new SiteConnectionIdentity(1, 'blog', 'blog', 'test'),
+        ]);
         $this->app = AppFactory::create(null, $container);
         $this->app->addBodyParsingMiddleware();
         (new ModuleRegistry([new BlogCmsModule()]))->registerAll($this->app);
@@ -145,6 +151,36 @@ final class MediaDatabaseTest extends TestCase
         self::assertSame(409, $this->call('DELETE', "/blogs/test/media/{$inText}")->getStatusCode());
         self::assertSame(200, $this->call('DELETE', "/blogs/test/media/{$unused}")->getStatusCode());
         self::assertSame(404, $this->call('GET', "/content/blog-media/{$unused}")->getStatusCode());
+    }
+
+    public function testTheAiMarkReachesArticlesWrittenBeforeIt(): void
+    {
+        $ai = self::json($this->upload(self::png(), 'Halle'))['media']['key'];
+        $photo = self::json($this->upload(self::png()))['media']['key'];
+        $url = static fn (string $key): string => "https://api.test/content/blog-media/{$key}?size=1x1";
+        $this->call('PUT', '/blogs/test/posts/hallo', [
+            'lang' => 'de', 'title' => 'Hallo', 'category' => 'web', 'draft' => false,
+            'body' => "![x]({$url($ai)}) ![y]({$url($photo)})", 'cover_hint' => $url($ai),
+        ]);
+        $read = fn (string $path): array => self::json($this->app->handle(
+            (new ServerRequestFactory())->createServerRequest('GET', $path)->withQueryParams(['lang' => 'de', 'blog' => 'test']),
+        ));
+        self::assertSame($url($ai), $read('/content/blog/hallo')['post']['coverHint']);
+
+        $this->call('PUT', "/blogs/test/media/{$ai}", ['aiGenerated' => true]);
+        $listed = array_column(self::json($this->call('GET', '/blogs/test/media'))['media'], null, 'key');
+        self::assertSame([true, 'Halle'], [$listed[$ai]['aiGenerated'], $listed[$ai]['alt']]);
+        self::assertFalse($listed[$photo]['aiGenerated']);
+        $post = $read('/content/blog/hallo')['post'];
+        self::assertSame($url($ai) . '&ai=1', $post['coverHint']);
+        self::assertSame("![x]({$url($ai)}&ai=1) ![y]({$url($photo)})", $post['body']);
+        self::assertSame($url($ai) . '&ai=1', $read('/content/blog')['posts'][0]['coverHint']);
+
+        // Correcting the description leaves the mark alone.
+        $this->call('PUT', "/blogs/test/media/{$ai}", ['alt' => 'Neu']);
+        self::assertSame($url($ai) . '&ai=1', $read('/content/blog/hallo')['post']['coverHint']);
+        $this->call('PUT', "/blogs/test/media/{$ai}", ['aiGenerated' => false]);
+        self::assertSame($url($ai), $read('/content/blog/hallo')['post']['coverHint']);
     }
 
     public function testADescriptionCanBeCorrected(): void

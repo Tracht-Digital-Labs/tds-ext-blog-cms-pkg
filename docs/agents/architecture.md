@@ -32,7 +32,7 @@ Public routes: [public-api.md](public-api.md).
 ## Surfaces
 
 - **Registration and writing are separate.** Blogs are created and connected only under
-  *Einstellungen → Blog-CMS* (`BlogRegistry`). `/blog` is the daily content surface: it
+  *Einstellungen → Blog* (`BlogRegistry`). `/blog` is the daily content surface: it
   auto-selects the only blog or shows a picker, then selects and edits an article. Never move
   connection or cache-origin fields back beside the article list.
 - **The connection requests are tds-shared `usePairing`** (≥ 0.59.1), shared with the website
@@ -72,6 +72,9 @@ Public routes: [public-api.md](public-api.md).
   (`shrinkImage`), which also removes the location a phone writes into a photo.
 - A file dropped on the cover field is uploaded and becomes the cover at once. The preview shows
   the blog's two crops; they are copied from `tds-blog-frontend` (`COVER_CROPS`).
+- **Made with AI** (`ai_generated`) is a property of the image. The public reads add `&ai=1` to its
+  address (`MediaFile::markAi`) and the blog draws the label from that, so nothing about it is
+  stored in an article and a mark set later reaches older articles.
 - JPEG, PNG and WebP up to 3 MB, recognised by their bytes. No SVG.
 - An image that an article shows cannot be deleted (409). An image goes into the text only with a
   description.

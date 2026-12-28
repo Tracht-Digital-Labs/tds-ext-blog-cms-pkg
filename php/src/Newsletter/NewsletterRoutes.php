@@ -333,14 +333,14 @@ final class NewsletterRoutes
         if ($origin === null) {
             return self::json($res, ['error' => 'This blog is not connected', 'code' => 'origin'], 503);
         }
-        return $send(new NewsletterMail($origin, (string) $blog['name']), $mailer, $origin);
+        return $send(new NewsletterMail($origin), $mailer, $origin);
     }
 
     /** @param array<string,mixed> $blog */
     private static function mail(ContainerInterface $c, array $blog): ?NewsletterMail
     {
         $origin = self::origin($c, $blog);
-        return $origin === null ? null : new NewsletterMail($origin, (string) $blog['name']);
+        return $origin === null ? null : new NewsletterMail($origin);
     }
 
     /**

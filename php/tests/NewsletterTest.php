@@ -200,10 +200,11 @@ final class NewsletterTest extends TestCase
 
     public function testMailEscapesContentAndCarriesTheUnsubscribeLink(): void
     {
-        $mail = (new NewsletterMail('https://blog.example', 'Ratgeber'))->issue(
+        $mail = (new NewsletterMail('https://blog.example'))->issue(
             'a@example.org', 'en', 'Tom & Co', "Hi <script>\n\nSecond", [['title' => 'A <b>', 'excerpt' => '', 'url' => 'https://blog.example/en/a']], 'abc',
         );
         self::assertStringNotContainsString('<script>', $mail->htmlBody);
+        self::assertStringContainsString('the newsletter of blog.example.', $mail->htmlBody);
         self::assertStringContainsString('A &lt;b&gt;', $mail->htmlBody);
         self::assertStringContainsString('https://blog.example/en/newsletter#unsubscribe=abc', $mail->htmlBody);
         self::assertStringContainsString('https://blog.example/en/newsletter#unsubscribe=abc', (string) $mail->textBody);

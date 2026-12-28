@@ -23,32 +23,36 @@ final class NewsletterMail
     private const COPY = [
         'de' => [
             'confirmSubject' => 'Bitte bestätigen Sie Ihre Newsletter-Anmeldung',
-            'confirmIntro' => 'Sie haben diese Adresse für den Newsletter „%s“ angemeldet. Bitte bestätigen Sie die Anmeldung innerhalb von 48 Stunden:',
+            'confirmIntro' => 'Sie haben diese Adresse für den Newsletter von %s angemeldet. Bitte bestätigen Sie die Anmeldung innerhalb von 48 Stunden:',
             'confirmAction' => 'Anmeldung bestätigen',
             'confirmIgnore' => 'Sie haben sich nicht angemeldet? Dann ignorieren Sie diese E-Mail. Ohne Bestätigung bekommen Sie keinen Newsletter und die Adresse wird gelöscht.',
-            'reason' => 'Sie bekommen diese E-Mail, weil Sie den Newsletter „%s“ abonniert haben.',
+            'reason' => 'Sie bekommen diese E-Mail, weil Sie den Newsletter von %s abonniert haben.',
             'unsubscribe' => 'Newsletter abbestellen',
             'imprint' => 'Impressum',
         ],
         'en' => [
             'confirmSubject' => 'Please confirm your newsletter signup',
-            'confirmIntro' => 'You signed up this address for the newsletter "%s". Please confirm the signup within 48 hours:',
+            'confirmIntro' => 'You signed up this address for the newsletter of %s. Please confirm the signup within 48 hours:',
             'confirmAction' => 'Confirm signup',
             'confirmIgnore' => 'You did not sign up? Then ignore this email. Without a confirmation you get no newsletter and the address is deleted.',
-            'reason' => 'You get this email because you subscribed to the newsletter "%s".',
+            'reason' => 'You get this email because you subscribed to the newsletter of %s.',
             'unsubscribe' => 'Unsubscribe',
             'imprint' => 'Imprint',
         ],
     ];
 
-    public function __construct(private readonly string $origin, private readonly string $blogName)
+    /** What the mails call the blog: its address, which readers know. The registry name is internal. */
+    private readonly string $host;
+
+    public function __construct(private readonly string $origin)
     {
+        $this->host = (string) parse_url($origin, PHP_URL_HOST);
     }
 
     public function confirmation(string $to, string $lang, string $confirmToken, string $unsubscribeToken): Email
     {
         $t = self::COPY[$lang];
-        $intro = sprintf($t['confirmIntro'], $this->blogName);
+        $intro = sprintf($t['confirmIntro'], $this->host);
         $link = $this->pageUrl($lang, 'confirm', $confirmToken);
         return $this->email(
             $to,
@@ -91,7 +95,7 @@ final class NewsletterMail
             $subject,
             $html,
             implode("\n\n", $text),
-            sprintf($t['reason'], $this->blogName),
+            sprintf($t['reason'], $this->host),
             $unsubscribeToken,
         );
     }

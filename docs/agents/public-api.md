@@ -29,7 +29,8 @@ server-side when rendering; never from a visitor's browser.
 
 - A published save with a future `published_at` schedules the post. The editor sends Berlin wall-clock
   time without an offset (`islands/schedule.ts`); the API reads it in its pinned zone, Europe/Berlin.
-- Nothing fires at that moment by itself. `POST /blog-cms/scheduled` finds published rows that are due
+- The core's scheduler runs the job `blog-cms:scheduled` every five minutes; `POST /blog-cms/scheduled` does
+  the same (both `announceDue()`). It finds published rows that are due
   and have no `live_announced_at`, sends one `post` cache event each and stamps the row. A row whose
   site could not be reached stays due and is retried on the next call.
 - A save stamps `live_announced_at` itself when the post is already due (the save fires its own event)
@@ -37,7 +38,7 @@ server-side when rendering; never from a visitor's browser.
   stamped every row that was public before.
 - The route is **public by design**: it is idempotent and only acts on posts that are public anyway.
   A token would make the module verify a credential, which the core reserves for tds-ext-ai.
-  tds-blog-frontend's `scheduled-posts.yml` calls it every 15 minutes.
+  tds-blog-frontend's `scheduled-posts.yml` calls it every 15 minutes, until the job has proven itself live.
 - The machine translation copies the source's `published_at`, so the counterpart is scheduled too.
 
 ## Site keys (`SiteKeyProtected`)

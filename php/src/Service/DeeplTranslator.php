@@ -55,20 +55,30 @@ final class DeeplTranslator
         return $out;
     }
 
-    /**
-     * Translate markdown while keeping code byte-identical. Fenced blocks and
-     * inline code spans are shielded as ignored `<x>` XML tags (tag_handling=xml),
-     * then unwrapped afterwards.
-     */
+    /** Translate markdown; what `toXml()` shields comes back byte-identical. */
     public function translateMarkdown(string $markdown, string $to, string $from): ?string
     {
         if (trim($markdown) === '') {
             return $markdown;
         }
+        $xml = self::toXml($markdown);
+        $translated = $xml === null ? null : $this->call([$xml], $to, $from, [
+            'tag_handling' => 'xml',
+            'ignore_tags' => 'x',
+        ]);
+        return $translated === null ? null : self::fromXml($translated[0]);
+    }
 
+    /**
+     * Markdown as XML for DeepL, with everything that is not prose in an ignored
+     * `<x>` tag: code, the addresses of links and images, and `{{…}}` shortcodes.
+     * Link texts and image descriptions stay outside, so they are translated.
+     */
+    public static function toXml(string $markdown): ?string
+    {
         $segments = [];
         $shielded = preg_replace_callback(
-            '/(^```[\s\S]*?^```[ \t]*$|`[^`\n]+`)/m',
+            '/(^```[\s\S]*?^```[ \t]*$|`[^`\n]+`|\]\([^()\s]+\)|\{\{[^{}\n]+\}\})/m',
             static function (array $m) use (&$segments): string {
                 $segments[] = $m[0];
                 return "\u{E000}" . (count($segments) - 1) . "\u{E001}";
@@ -81,25 +91,18 @@ final class DeeplTranslator
         }
 
         $xml = htmlspecialchars($shielded, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-        $xml = preg_replace_callback(
+        return preg_replace_callback(
             "/\u{E000}(\d+)\u{E001}/u",
             static fn (array $m): string => '<x>'
                 . htmlspecialchars($segments[(int) $m[1]], ENT_XML1 | ENT_QUOTES, 'UTF-8')
                 . '</x>',
             $xml,
         );
-        if ($xml === null) {
-            return null;
-        }
+    }
 
-        $translated = $this->call([$xml], $to, $from, [
-            'tag_handling' => 'xml',
-            'ignore_tags' => 'x',
-        ]);
-        if ($translated === null) {
-            return null;
-        }
-
+    /** Undo `toXml()` on the translated text. */
+    public static function fromXml(string $xml): ?string
+    {
         $restoredSegments = [];
         $restored = preg_replace_callback(
             '/<x>([\s\S]*?)<\/x>/',
@@ -107,7 +110,7 @@ final class DeeplTranslator
                 $restoredSegments[] = html_entity_decode($m[1], ENT_XML1 | ENT_QUOTES, 'UTF-8');
                 return "\u{E000}" . (count($restoredSegments) - 1) . "\u{E001}";
             },
-            $translated[0],
+            $xml,
         );
         if ($restored === null) {
             return null;

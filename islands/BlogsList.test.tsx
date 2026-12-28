@@ -270,8 +270,8 @@ describe("scheduled posts in the list", () => {
     });
     respond(/\/blog\/authors$/, { authors: [] });
     await renderList();
-    expect(await screen.findByText("Geplant für 02.01.2030, 09:00")).toBeTruthy();
-    expect(screen.queryByText("Veröffentlicht")).toBeNull();
+    expect(await screen.findByText("DE: Geplant für 02.01.2030, 09:00")).toBeTruthy();
+    expect(screen.queryByText("DE: Veröffentlicht")).toBeNull();
   });
 });
 
@@ -331,8 +331,9 @@ describe("the post editor", () => {
     const u = await newPost();
     await u.type(screen.getByPlaceholderText("mein-beitrag"), "mein-beitrag");
     await u.type(screen.getByPlaceholderText("Titel des Beitrags"), "  Titel  ");
-    await u.type(screen.getByPlaceholderText("Kurzbeschreibung (optional)"), "  Auszug  ");
     await u.type(screen.getByPlaceholderText(/Text in Markdown/), "Inhalt");
+    await u.click(screen.getByRole("tab", { name: "Titelbild und Angaben" }));
+    await u.type(screen.getByPlaceholderText("Kurzbeschreibung (optional)"), "  Auszug  ");
     await u.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(puts()).toHaveLength(1));
@@ -411,6 +412,7 @@ describe("the post editor", () => {
     await u.type(screen.getByPlaceholderText("mein-beitrag"), "slug");
     await u.type(screen.getByPlaceholderText("Titel des Beitrags"), "T");
     await u.type(screen.getByPlaceholderText(/Text in Markdown/), "B");
+    await u.click(await screen.findByRole("tab", { name: "Titelbild und Angaben" }));
     await u.selectOptions(screen.getByRole("combobox", { name: /Autor/ }), "7");
     await u.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(puts()).toHaveLength(1));
@@ -684,6 +686,7 @@ describe("translation controls", () => {
   it("reports the counts returned by a translation backfill", async () => {
     const u = await openBlog();
     respond(/\/translations\/backfill$/, { created: 3, skipped: 1 }, 200, "POST");
+    await u.click(await screen.findByRole("tab", { name: "Übersetzung" }));
     await u.click(await screen.findByRole("button", { name: /Übersetzungen nachziehen/ }));
     await waitFor(() =>
       expect(
@@ -695,6 +698,7 @@ describe("translation controls", () => {
   it("explains a 503 from a backfill as DeepL not being configured", async () => {
     const u = await openBlog();
     respond(/\/translations\/backfill$/, {}, 503, "POST");
+    await u.click(await screen.findByRole("tab", { name: "Übersetzung" }));
     await u.click(await screen.findByRole("button", { name: /Übersetzungen nachziehen/ }));
     expect(await screen.findByText(/nicht konfiguriert/)).toBeTruthy();
   });
@@ -704,6 +708,7 @@ describe("translation controls", () => {
     // on this Plesk host, a feature nobody has.
     const u = await openBlog();
     respond(/\/translations\/backfill$/, {}, 503, "POST");
+    await u.click(await screen.findByRole("tab", { name: "Übersetzung" }));
     await u.click(await screen.findByRole("button", { name: /Übersetzungen nachziehen/ }));
     // Asserted on the STATUS message, not on the page text: the marginalia
     // above it also says "Einstellungen", so a loose match would pass with the
@@ -719,6 +724,7 @@ describe("translation controls", () => {
     handlers.unshift((url, init) =>
       /backfill/.test(url) && init?.method === "POST" ? { status: 200, body: undefined } : undefined,
     );
+    await u.click(await screen.findByRole("tab", { name: "Übersetzung" }));
     await u.click(await screen.findByRole("button", { name: /Übersetzungen nachziehen/ }));
     await waitFor(() =>
       expect(
@@ -730,6 +736,7 @@ describe("translation controls", () => {
   it("clears the progress line when the backfill never reaches the API", async () => {
     const u = await openBlog();
     unreachable(/\/translations\/backfill$/, "POST");
+    await u.click(await screen.findByRole("tab", { name: "Übersetzung" }));
     await u.click(await screen.findByRole("button", { name: /Übersetzungen nachziehen/ }));
     await waitFor(() => expect(toasts.some((t) => t.variant === "danger" && t.message.includes("nicht erreichbar"))).toBe(true));
     await waitFor(() => expect(screen.queryByText(/Übersetzungen werden erzeugt/)).toBeNull());
@@ -740,6 +747,7 @@ describe("authors", () => {
   it("keeps the typed name when adding an author never reaches the API", async () => {
     const u = await openBlog();
     unreachable(/\/blog\/authors$/, "POST");
+    await u.click(await screen.findByRole("tab", { name: "Autoren" }));
     await u.type(await screen.findByPlaceholderText("Name (Gast-Autor)"), "Gast");
     await u.click(screen.getByRole("button", { name: "Autor hinzufügen" }));
     await waitFor(() => expect(toasts.some((t) => t.variant === "danger" && t.message.includes("nicht erreichbar"))).toBe(true));
@@ -750,6 +758,7 @@ describe("authors", () => {
     // try/finally without a catch: the rejection went unhandled.
     const u = await openBlog(BLOG, [], [{ id: 3, name: "Gast" }]);
     unreachable(/\/blog\/authors\/3$/, "DELETE");
+    await u.click(await screen.findByRole("tab", { name: "Autoren" }));
     await u.click(await screen.findByRole("button", { name: "Entfernen" }));
     await u.click(screen.getAllByRole("button", { name: "Entfernen" }).at(-1)!);
     await waitFor(() => expect(toasts.some((t) => t.variant === "danger" && t.message.includes("nicht erreichbar"))).toBe(true));
@@ -764,6 +773,7 @@ describe("editing an author", () => {
     // Removing and re-adding would detach every post from its byline.
     const u = await openBlog(BLOG, [], [JULIAN]);
     respond(/\/blog\/authors\/1$/, { ok: true }, 200, "PUT");
+    await u.click(await screen.findByRole("tab", { name: "Autoren" }));
     await u.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     const bio = screen.getByDisplayValue("Alte Bio");
     await u.clear(bio);
@@ -778,6 +788,7 @@ describe("editing an author", () => {
 
   it("refuses an empty name without calling the API", async () => {
     const u = await openBlog(BLOG, [], [JULIAN]);
+    await u.click(await screen.findByRole("tab", { name: "Autoren" }));
     await u.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await u.clear(screen.getByDisplayValue("Julian Tracht"));
     await u.click(screen.getByRole("button", { name: "Speichern" }));
@@ -788,6 +799,7 @@ describe("editing an author", () => {
   it("keeps the edit open when the save never reaches the API", async () => {
     const u = await openBlog(BLOG, [], [JULIAN]);
     unreachable(/\/blog\/authors\/1$/, "PUT");
+    await u.click(await screen.findByRole("tab", { name: "Autoren" }));
     await u.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await u.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(toasts.some((t) => t.variant === "danger" && t.message.includes("nicht erreichbar"))).toBe(true));
@@ -814,5 +826,144 @@ describe("what moved to Einstellungen", () => {
     // correction any more.
     await openBlog();
     expect(screen.queryByRole("button", { name: /Jetzt neu bauen/ })).toBeNull();
+  });
+});
+
+describe("managing articles", () => {
+  const POSTS = [
+    { slug: "website-kosten", lang: "de", title: "Was kostet eine Website?", category: "web", draft: 0, published_at: "2026-01-01" },
+    { slug: "website-kosten", lang: "en", title: "Website costs", category: "web", draft: 0, published_at: "2026-01-01" },
+    { slug: "backup", lang: "de", title: "Backups prüfen", category: "it", draft: 1, published_at: null },
+  ];
+
+  it("shows one row per article: text left, every button in the group on the right", async () => {
+    await openBlog(BLOG, POSTS);
+    const row = (await screen.findByText("Was kostet eine Website?")).closest("li")!;
+    expect(document.querySelectorAll("li.tds-list__row")).toHaveLength(2);
+    const [, actions] = [...row.children];
+    expect(actions!.className).toBe("tds-toolbar");
+    for (const button of within(row).getAllByRole("button")) expect(actions!.contains(button)).toBe(true);
+  });
+
+  it("narrows the list by search and status", async () => {
+    const u = await openBlog(BLOG, POSTS);
+    await screen.findByText("Backups prüfen");
+    await u.type(screen.getByRole("searchbox", { name: "Suche" }), "costs");
+    await waitFor(() => expect(screen.queryByText("Backups prüfen")).toBeNull());
+    expect(screen.getByText("1 von 2 Beiträgen")).toBeTruthy();
+    await u.selectOptions(screen.getByRole("combobox", { name: "Status" }), "draft");
+    expect(await screen.findByText("Kein Beitrag passt zu dieser Auswahl.")).toBeTruthy();
+  });
+
+  it("starts the missing language under the article's slug", async () => {
+    const u = await openBlog(BLOG, POSTS);
+    await u.click(await screen.findByRole("button", { name: "EN-Fassung von backup anlegen" }));
+    expect(((await screen.findByPlaceholderText("mein-beitrag")) as HTMLInputElement).value).toBe("backup");
+    expect((screen.getByRole("combobox", { name: "Sprache" }) as HTMLSelectElement).value).toBe("en");
+    await u.type(screen.getByPlaceholderText("Titel des Beitrags"), "Check your backups");
+    expect((screen.getByPlaceholderText("mein-beitrag") as HTMLInputElement).value).toBe("backup");
+  });
+});
+
+describe("images in an article", () => {
+  const IMAGE = { key: "0123456789abcdef01234567", filename: "werkstatt.webp", alt: "Werkstatt", width: 1200, height: 800, sizeBytes: 1000, usedIn: [] };
+  const url = expect.stringMatching(/^https?:\/\/[^/]+\/content\/blog-media\/0123456789abcdef01234567\?size=1200x800$/);
+
+  async function editor(images: unknown[]) {
+    respond(/\/blogs\/haupt\/media$/, { media: images }, 200, "GET");
+    const u = await openBlog();
+    await u.click(await screen.findByRole("button", { name: "Neuer Beitrag" }));
+    await screen.findByRole("heading", { name: "Neuer Beitrag" });
+    return u;
+  }
+
+  it("suggests the slug from the title until it is typed by hand", async () => {
+    const u = await editor([]);
+    const slug = screen.getByPlaceholderText("mein-beitrag") as HTMLInputElement;
+    await u.type(screen.getByPlaceholderText("Titel des Beitrags"), "Über uns");
+    expect(slug.value).toBe("ueber-uns");
+    await u.clear(slug);
+    await u.type(slug, "team");
+    await u.type(screen.getByPlaceholderText("Titel des Beitrags"), " neu");
+    expect(slug.value).toBe("team");
+  });
+
+  it("inserts an image into the text with its description and public address", async () => {
+    const u = await editor([IMAGE]);
+    await u.type(screen.getByPlaceholderText(/Text in Markdown/), "Absatz");
+    await u.click(screen.getByRole("button", { name: "Bild einfügen" }));
+    await u.click(await screen.findByRole("button", { name: "werkstatt.webp: Einfügen" }));
+    const body = (screen.getByPlaceholderText(/Text in Markdown/) as HTMLTextAreaElement).value;
+    const [, alt, src] = /^Absatz\n\n!\[(.*)\]\((.*)\)\n\n$/.exec(body)!;
+    expect(alt).toBe("Werkstatt");
+    expect(src).toEqual(url);
+  });
+
+  it("asks for a description before an image goes into the text", async () => {
+    const u = await editor([{ ...IMAGE, alt: "" }]);
+    await u.click(screen.getByRole("button", { name: "Bild einfügen" }));
+    const insert = (await screen.findByRole("button", { name: "werkstatt.webp: Einfügen" })) as HTMLButtonElement;
+    expect(insert.disabled).toBe(true);
+    await u.type(screen.getByPlaceholderText("Was ist zu sehen?"), "Halle");
+    expect(insert.disabled).toBe(false);
+  });
+
+  it("stores the chosen cover with the article", async () => {
+    const u = await editor([IMAGE]);
+    await u.type(screen.getByPlaceholderText("Titel des Beitrags"), "Titel");
+    await u.type(screen.getByPlaceholderText(/Text in Markdown/), "B");
+    await u.click(screen.getByRole("tab", { name: "Titelbild und Angaben" }));
+    await u.click(screen.getByRole("button", { name: "Bild wählen" }));
+    await u.click(await screen.findByRole("button", { name: "werkstatt.webp: Als Titelbild" }));
+    await u.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ cover_hint: url });
+  });
+
+  it("offers the shop's active short links, and nothing without them", async () => {
+    respond(/\/shop\/links$/, {
+      links: [
+        { slug: "hosting", label: "Hosting beim Partner", url: "https://shop.test/go/hosting", active: true },
+        { slug: "alt", label: "Abgeschaltet", url: "https://shop.test/go/alt", active: false },
+      ],
+    });
+    const u = await editor([]);
+    const select = await screen.findByRole("combobox", { name: "Affiliate-Link wählen" });
+    expect(within(select).queryByText("Abgeschaltet")).toBeNull();
+    await u.selectOptions(select, "hosting");
+    await u.click(screen.getByRole("button", { name: "Link einfügen" }));
+    expect((screen.getByPlaceholderText(/Text in Markdown/) as HTMLTextAreaElement).value).toBe(
+      "[Hosting beim Partner](https://shop.test/go/hosting)",
+    );
+  });
+
+  it("shows no link picker without the shop extension", async () => {
+    respond(/\/shop\/links$/, { error: "Not found" }, 404);
+    await editor([]);
+    await waitFor(() => expect(calls.some((c) => pathOf(c.url) === "/shop/links")).toBe(true));
+    expect(screen.queryByRole("combobox", { name: "Affiliate-Link wählen" })).toBeNull();
+  });
+});
+
+describe("the image library", () => {
+  it("does not offer to delete an image an article shows", async () => {
+    const image = { key: "a".repeat(24), filename: "a.webp", alt: "A", width: 10, height: 10, sizeBytes: 1, usedIn: ["hallo"] };
+    respond(/\/blogs\/haupt\/media$/, { media: [image, { ...image, key: "b".repeat(24), filename: "b.webp", usedIn: [] }] }, 200, "GET");
+    const u = await openBlog();
+    await u.click(await screen.findByRole("tab", { name: "Bilder" }));
+    expect(((await screen.findByRole("button", { name: "a.webp löschen" })) as HTMLButtonElement).disabled).toBe(true);
+    await u.click(screen.getByRole("button", { name: "b.webp löschen" }));
+    await u.click(await screen.findByRole("button", { name: "Löschen" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.url).toMatch(/\/blogs\/haupt\/media\/b{24}$/));
+  });
+
+  it("names a file the browser cannot read and uploads nothing", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("decode")));
+    respond(/\/blogs\/haupt\/media$/, { media: [] }, 200, "GET");
+    const u = await openBlog();
+    await u.click(await screen.findByRole("tab", { name: "Bilder" }));
+    await u.upload(await screen.findByLabelText(/Bilder auswählen/), new File(["x"], "kaputt.png", { type: "image/png" }));
+    expect(await screen.findByText("kaputt.png: Die Datei lässt sich nicht als Bild lesen.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 });

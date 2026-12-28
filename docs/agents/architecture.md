@@ -45,8 +45,13 @@ Public routes: [public-api.md](public-api.md).
 
 ## Editor
 
-- `PostEditor` in `islands/BlogsList.tsx`: title, category, excerpt, cover hint, markdown body,
-  draft ↔ publish, SEO fields, author.
+- `islands/BlogsList.tsx` is the blog's screen with the tabs Beiträge, Bilder, Autoren and
+  Übersetzung. The list has one row per **article** (its language versions share the slug, see
+  `islands/post.ts`), with search and filters.
+- `islands/PostEditor.tsx` has three tabs: Text, Titelbild und Angaben, Suche und Antworten. A new
+  article's slug follows the title until it is typed by hand.
+- Affiliate short links come from the shop extension (`GET /shop/links`). Without it the picker
+  is not shown.
 - Preview uses **`renderMarkdown` from `@tracht-digital-labs/tds-shared/markdown`**
   (≥ 0.20.2). The customer wiki renders with the same function, and an XSS boundary must not
   exist twice; never re-inline a copy. It is **escape-first**: every text run is HTML-escaped
@@ -54,6 +59,20 @@ Public routes: [public-api.md](public-api.md).
   `safeHref` must not escape again, or `?a=1&b=2` links break.
 - `set:html` on the public body stays unsanitised only while bodies are admin-authored. Add
   `isomorphic-dompurify` the day a non-admin can write a body.
+
+## Images
+
+- `blog_media` holds the bytes; `Http\MediaRoutes` serves them publicly at
+  `/content/blog-media/{key}`. That path is requested by readers' browsers, so it must stay
+  **outside** `siteKeyRoutes()`.
+- Articles store the image's absolute address, in `cover_hint` or in the markdown body, with its
+  size as `?size=WxH` for the blog's layout. If the API's host name ever changes, those
+  addresses have to be rewritten.
+- The panel scales an image to at most 1920 px and re-encodes it as WebP before the upload
+  (`shrinkImage`), which also removes the location a phone writes into a photo.
+- JPEG, PNG and WebP up to 3 MB, recognised by their bytes. No SVG.
+- An image that an article shows cannot be deleted (409). An image goes into the text only with a
+  description.
 
 ## Authors
 
@@ -72,7 +91,7 @@ Public routes: [public-api.md](public-api.md).
 ## DeepL auto-translation
 
 - On a **published** save, `Service\TranslationSync` translates title, excerpt, category,
-  meta description and the markdown body (code shielded) into the counterpart language and
+  meta description and the markdown body (code, link and image addresses and `{{…}}` shielded) into the counterpart language and
   upserts it with `machine_translated = 1`.
 - Only when the counterpart is absent or itself machine-made. A manually written counterpart is
   never touched, and a manual save clears the row's own flag.

@@ -1,21 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
-import { Alert, ConfirmDialog, Spinner, toast } from "@tracht-digital-labs/tds-shared/components";
-import {
-  AnimatedItem,
-  AnimatedList,
-  Collapse,
-  Presence,
-  TabIndicator,
-} from "@tracht-digital-labs/tds-shared/motion/react";
+import { useMemo, useState } from "react";
+import { Alert, Spinner, TabPanel, Tabs, toast } from "@tracht-digital-labs/tds-shared/components";
+import { AnimatedItem, AnimatedList, Collapse, Presence, TabIndicator } from "@tracht-digital-labs/tds-shared/motion/react";
 import { apiFetch, sendJson } from "@tracht-digital-labs/tds-shared/api";
 import { invalidate, staleClass, useCachedJson } from "@tracht-digital-labs/tds-shared/data";
-// The escape-first renderer moved to tds-shared: the customer wiki renders
-// handbook articles with the same function, and an XSS boundary must not
-// exist twice. Its test suite moved with it.
-import { renderMarkdown } from "@tracht-digital-labs/tds-shared/markdown";
+import AuthorManager, { type Author } from "./AuthorManager";
+import MediaLibrary from "./MediaLibrary";
+import {
+  EMPTY_POST,
+  filterArticles,
+  groupArticles,
+  LANGS,
+  NO_FILTER,
+  type Article,
+  type ArticleFilter,
+  type PostDraft,
+  type PostMeta,
+  type StatusFilter,
+} from "./post";
+import { answerFromPost } from "./postAnswer";
+import PostEditor from "./PostEditor";
 import { formatSchedule, isScheduled, toLocalInput } from "./schedule";
-import { answerFromPost, answerProblem, cleanFaq, type PostAnswer } from "./postAnswer";
-import { PostAnswerFields } from "./PostAnswerFields";
 
 interface Blog {
   id: number;
@@ -27,66 +31,6 @@ interface Blog {
    */
   cache_url?: string | null;
 }
-
-interface PostMeta {
-  slug: string;
-  lang: string;
-  title: string;
-  draft: number | boolean;
-  machine_translated?: number | boolean;
-  author_name?: string | null;
-  published_at: string | null;
-}
-
-interface Author {
-  id: number;
-  user_id?: number | null;
-  name: string;
-  bio?: string | null;
-  avatar_url?: string | null;
-}
-
-interface PanelUser {
-  id: number;
-  email: string;
-  name?: string | null;
-  isAdmin?: boolean;
-  isBlogAuthor?: boolean;
-}
-
-interface PostDraft extends PostAnswer {
-  slug: string;
-  lang: string;
-  category: string;
-  title: string;
-  excerpt: string;
-  meta_description: string;
-  tags: string;
-  cover_hint: string;
-  body: string;
-  author_id: number;
-  draft: boolean;
-  /** `datetime-local` value in Berlin time; "" = keep the stored date, or now on first publication. */
-  published_at: string;
-}
-
-const EMPTY_POST: PostDraft = {
-  slug: "",
-  lang: "de",
-  category: "allgemein",
-  title: "",
-  excerpt: "",
-  meta_description: "",
-  tags: "",
-  short_answer: "",
-  related_product: "",
-  faq: [],
-  cover_hint: "",
-  body: "",
-  author_id: 0,
-  draft: true,
-  published_at: "",
-};
 
 /**
  * Blog-CMS — the CONTENT screen: pick a blog, pick an article, edit it.
@@ -189,13 +133,24 @@ export default function BlogsList() {
   );
 }
 
-/** One blog's articles, plus the editor for the chosen one. */
+const BLOG_TABS = [
+  ["posts", "Beiträge"],
+  ["images", "Bilder"],
+  ["authors", "Autoren"],
+  ["translation", "Übersetzung"],
+] as const;
+
+type BlogTab = (typeof BLOG_TABS)[number][0];
+
+/** One blog's articles, images and authors, plus the editor for the chosen article. */
 function BlogPosts({ blog }: { blog: Blog }) {
   const postsQuery = useCachedJson<{ posts: PostMeta[] }>(`/blogs/${blog.blog_key}/posts`);
-  const posts = postsQuery.data?.posts ?? [];
   const authorsQuery = useCachedJson<{ authors: Author[] }>("/blog/authors");
   const authors = useMemo(() => authorsQuery.data?.authors ?? [], [authorsQuery.data]);
 
+  const [tab, setTab] = useState<BlogTab>("posts");
+  const [filter, setFilter] = useState<ArticleFilter>(NO_FILTER);
+  const articles = useMemo(() => groupArticles(postsQuery.data?.posts ?? []), [postsQuery.data]);
   const [editing, setEditing] = useState<PostDraft | null>(null);
   /** True when the editor targets an existing (blog, slug, lang) — locks slug/lang. */
   const [isExisting, setIsExisting] = useState(false);
@@ -288,9 +243,9 @@ function BlogPosts({ blog }: { blog: Blog }) {
     });
   };
 
-  const newPost = () => {
+  const newPost = (preset: Partial<PostDraft> = {}) => {
     setIsExisting(false);
-    setEditing({ ...EMPTY_POST });
+    setEditing({ ...EMPTY_POST, ...preset });
   };
 
   const editor = editing ? (
@@ -313,83 +268,57 @@ function BlogPosts({ blog }: { blog: Blog }) {
     <div className="blog-posts tds-stack">
       <div className="tds-row tds-row--between">
         <h2>{blog.name}</h2>
-        <button className="btn btn-ghost" type="button" onClick={newPost}>
+        <button className="btn btn-primary" type="button" onClick={() => newPost()}>
           Neuer Beitrag
         </button>
       </div>
+      <Tabs tabs={BLOG_TABS} value={tab} onChange={setTab} label="Bereiche des Blogs" idPrefix="blog" />
 
-      {postsQuery.error ? (
-        <Alert>
-          {posts.length === 0
-            ? `Beiträge konnten nicht geladen werden (${postsQuery.error.message}).`
-            : `Die Beiträge konnten nicht aktualisiert werden (${postsQuery.error.message}). Die angezeigten Daten können veraltet sein.`}
-        </Alert>
-      ) : null}
-      <Collapse open={Boolean(cacheStatus)}>
-        <Alert tone="neutral">
-          {cacheStatus}
-        </Alert>
-      </Collapse>
+      <TabPanel idPrefix="blog" id="posts" active={tab === "posts"} className="tds-stack">
+        {postsQuery.error ? (
+          <Alert>
+            {articles.length === 0
+              ? `Beiträge konnten nicht geladen werden (${postsQuery.error.message}).`
+              : `Die Beiträge konnten nicht aktualisiert werden (${postsQuery.error.message}). Die angezeigten Daten können veraltet sein.`}
+          </Alert>
+        ) : null}
+        <Collapse open={Boolean(cacheStatus)}>
+          <Alert tone="neutral">
+            {cacheStatus}
+          </Alert>
+        </Collapse>
+        {postsQuery.loading ? (
+          <p>
+            <Spinner />
+          </p>
+        ) : (
+          <ArticleList
+            articles={articles}
+            stale={postsQuery.stale}
+            filter={filter}
+            onFilter={setFilter}
+            onOpen={(post) => void openPost(post)}
+            onTranslate={(article, lang) => newPost({ slug: article.slug, lang, category: article.category || "allgemein" })}
+            onRebuild={(slug) => void rebuildArticle(slug)}
+          />
+        )}
+      </TabPanel>
 
-      {postsQuery.loading ? (
-        <p>
-          <Spinner />
-        </p>
-      ) : posts.length === 0 ? (
-        <p className="tds-empty">Noch keine Beiträge.</p>
-      ) : (
-        <AnimatedList className={staleClass(postsQuery.stale, "tds-list")} aria-busy={postsQuery.stale}>
-          {posts.map((p) => (
-            <AnimatedItem key={`${p.slug}-${p.lang}`} className="tds-list__row">
-              {/* `flex-wrap` + `min-w-0` + a breakable slug: `.btn` is an
-                  unwrapping inline-flex, so title, slug and chips added up to
-                  one line. On a phone the row reached 505px in a 390px
-                  viewport, and `body { overflow-x: hidden }` clipped it. */}
-              <button className="btn btn-ghost flex-wrap text-left min-w-0 max-w-full" type="button" onClick={() => openPost(p)}>
-                <strong>{p.title}</strong> <code className="break-all">{p.slug}</code>
-                <span className="chip chip--neutral">{p.lang}</span>
-                {isScheduled(p) && p.published_at ? (
-                  <span className="chip chip--info">Geplant für {formatSchedule(p.published_at)}</span>
-                ) : (
-                  <span className={`chip chip--${p.draft ? "warning" : "success"}`}>
-                    {p.draft ? "Entwurf" : "Veröffentlicht"}
-                  </span>
-                )}
-                {p.machine_translated ? (
-                  <span className="chip chip--info" title="Automatisch übersetzt">
-                    Auto-Übersetzung
-                  </span>
-                ) : null}
-                {p.author_name ? <span className="text-xs opacity-60"> · {p.author_name}</span> : null}
-              </button>
-              {/* Per article, because that is the case this whole mechanism
-                  exists for. Draft rows get no button — nothing of theirs is
-                  public to rebuild. */}
-              {p.draft ? null : (
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  onClick={() => rebuildArticle(p.slug)}
-                  title="Nur die Seiten dieses Beitrags neu rendern"
-                >
-                  Cache neu bauen
-                </button>
-              )}
-            </AnimatedItem>
-          ))}
-        </AnimatedList>
-      )}
+      <TabPanel idPrefix="blog" id="images" active={tab === "images"} unmount>
+        <MediaLibrary blogKey={blog.blog_key} />
+      </TabPanel>
 
-      <AuthorManager
-        authors={authors}
-        loading={authorsQuery.loading}
-        stale={authorsQuery.stale}
-        error={authorsQuery.error}
-        onChange={() => invalidate("/blog/authors")}
-      />
+      <TabPanel idPrefix="blog" id="authors" active={tab === "authors"} unmount>
+        <AuthorManager
+          authors={authors}
+          loading={authorsQuery.loading}
+          stale={authorsQuery.stale}
+          error={authorsQuery.error}
+          onChange={() => invalidate("/blog/authors")}
+        />
+      </TabPanel>
 
-      <div className="blog-translate">
-        <h3>Automatische Übersetzung</h3>
+      <TabPanel idPrefix="blog" id="translation" active={tab === "translation"} className="tds-stack">
         <p className="marginalia">
           Beim Speichern eines veröffentlichten Beitrags wird die Gegensprache per DeepL
           erzeugt (Schlüssel unter Einstellungen → Blog-CMS). Vorhandene Beiträge lassen
@@ -400,10 +329,12 @@ function BlogPosts({ blog }: { blog: Blog }) {
             {backfillStatus}
           </Alert>
         </Collapse>
-        <button className="btn btn-primary" type="button" onClick={backfill}>
-          Übersetzungen nachziehen
-        </button>
-      </div>
+        <div className="tds-toolbar">
+          <button className="btn btn-primary" type="button" onClick={backfill}>
+            Übersetzungen nachziehen
+          </button>
+        </div>
+      </TabPanel>
     </div>
   );
 
@@ -412,509 +343,151 @@ function BlogPosts({ blog }: { blog: Blog }) {
   return <Presence view={view}>{editor ?? list}</Presence>;
 }
 
-function PostEditor({
-  blogKey,
-  post,
-  isExisting,
-  authors,
-  cacheConfigured,
-  onDone,
-  onCancel,
+const STATUS_FILTERS: ReadonlyArray<readonly [StatusFilter, string]> = [
+  ["all", "Alle"],
+  ["published", "Veröffentlicht"],
+  ["scheduled", "Geplant"],
+  ["draft", "Entwurf"],
+  ["untranslated", "Nur in einer Sprache"],
+];
+
+/** The articles, one row each: what it is on the left, what can be done on the right. */
+function ArticleList({
+  articles,
+  stale,
+  filter,
+  onFilter,
+  onOpen,
+  onTranslate,
+  onRebuild,
 }: {
-  blogKey: string;
-  post: PostDraft;
-  isExisting: boolean;
-  authors: Author[];
-  /** Whether this blog has a page-cache address — see the save message below. */
-  cacheConfigured: boolean;
-  onDone: () => void;
-  onCancel: () => void;
+  articles: Article[];
+  stale: boolean;
+  filter: ArticleFilter;
+  onFilter: (filter: ArticleFilter) => void;
+  onOpen: (post: PostMeta) => void;
+  onTranslate: (article: Article, lang: string) => void;
+  onRebuild: (slug: string) => void;
 }) {
-  const [form, setForm] = useState<PostDraft>(post);
-  const [status, setStatus] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  if (articles.length === 0) return <p className="tds-empty">Noch keine Beiträge.</p>;
 
-  const set = <K extends keyof PostDraft>(field: K, value: PostDraft[K]) =>
-    setForm((f) => ({ ...f, [field]: value }));
-
-  const save = async () => {
-    if (!/^[a-z0-9-]{2,64}$/.test(form.slug)) {
-      setStatus("Slug muss kebab-case sein (a-z, 0-9, -).");
-      return;
-    }
-    if (form.title.trim() === "" || form.body.trim() === "") {
-      setStatus("Titel und Inhalt sind erforderlich.");
-      return;
-    }
-    const answerIssue = answerProblem(form);
-    if (answerIssue !== null) {
-      setStatus(answerIssue);
-      return;
-    }
-    setBusy(true);
-    setStatus(null);
-    const res = await sendJson(`/blogs/${blogKey}/posts/${form.slug}`, "PUT", {
-        lang: form.lang,
-        category: form.category.trim() || "allgemein",
-        title: form.title.trim(),
-        excerpt: form.excerpt.trim(),
-        meta_description: form.meta_description.trim(),
-        tags: form.tags.trim(),
-        short_answer: form.short_answer.trim(),
-        related_product: form.related_product.trim(),
-        faq: cleanFaq(form.faq),
-        cover_hint: form.cover_hint.trim(),
-        body: form.body,
-        author_id: form.author_id,
-        draft: form.draft,
-        // Berlin wall-clock without an offset, which the API reads in its own zone.
-        published_at: form.draft ? "" : form.published_at,
-      }).catch(() => null);
-    setBusy(false);
-    if (res === null) {
-      // The editor stays open with everything typed into it.
-      toast.danger("Speichern fehlgeschlagen, die API ist nicht erreichbar.");
-      return;
-    }
-    if (!res.ok) {
-      // Never swallow the status: it is what tells "session expired" from
-      // "service down" apart in a bug report.
-      toast.danger(`Speichern fehlgeschlagen (HTTP ${res.status}).`);
-      return;
-    }
-    const body = (await res.json().catch(() => ({}))) as { cached?: boolean };
-    // The API reports whether THIS article's pages were really asked to
-    // re-render. A draft never triggers one, so inferring it from `ok` would
-    // promise a rebuild after every draft save.
-    const scheduled = isScheduled({ draft: form.draft, published_at: form.published_at || null });
-    toast.success(
-      scheduled
-        ? `Beitrag geplant für ${formatSchedule(form.published_at)}. Er erscheint dann automatisch.`
-        : body.cached === true
-        ? "Beitrag gespeichert, der Neubau seiner Seiten wurde angefragt."
-        : form.draft
-          ? "Entwurf gespeichert. Entwürfe sind nicht öffentlich."
-          : cacheConfigured
-            ? "Beitrag gespeichert. Der Seiten-Cache konnte nicht angestoßen werden."
-            : "Beitrag gespeichert. Für diesen Blog ist kein Seiten-Cache hinterlegt.",
-    );
-    onDone();
-  };
-
-  // This delete had NO confirmation at all — a single click on „Löschen" wiped
-  // the post. It is now gated by the same <ConfirmDialog> as every other
-  // destructive action.
-  const remove = async () => {
-    setBusy(true);
-    const res = await apiFetch(`/blogs/${blogKey}/posts/${form.slug}?lang=${form.lang}`, { method: "DELETE" }).catch(() => null);
-    setBusy(false);
-    setConfirmDelete(false);
-    if (res === null) {
-      toast.danger("Löschen fehlgeschlagen, die API ist nicht erreichbar.");
-      return;
-    }
-    if (res.ok) {
-      toast.success("Beitrag gelöscht.");
-      onDone();
-    } else {
-      toast.danger(`Löschen fehlgeschlagen (HTTP ${res.status}).`);
-    }
-  };
+  const categories = [...new Set(articles.flatMap((a) => a.versions.map((v) => v.category ?? "")))].filter(Boolean).sort();
+  const shown = filterArticles(articles, filter);
 
   return (
-    <div className="blog-editor">
-      <button className="btn btn-ghost" type="button" onClick={onCancel}>← Beiträge</button>
-      <h2>{isExisting ? "Beitrag bearbeiten" : "Neuer Beitrag"}</h2>
-
-      {/* Was `.marginalia`, which is a TYPOGRAPHY rule (13px, muted colour)
-          and carries no layout at all — so these four fields stacked at every
-          width AND the inputs inherited the muted text colour.
-          `.tds-field-row` is the label/control pair this file already uses
-          further down; the grid is two-up from `sm`. */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <label className="tds-field-row">
-          Slug
-          <input className="field-boxed"
-            value={form.slug}
-            onChange={(e) => set("slug", e.target.value)}
-            placeholder="mein-beitrag"
-            disabled={isExisting}
+          <span>Suche</span>
+          <input
+            className="field-boxed"
+            type="search"
+            value={filter.query}
+            placeholder="Titel, Slug oder Autor"
+            onChange={(e) => onFilter({ ...filter, query: e.target.value })}
           />
         </label>
         <label className="tds-field-row">
-          Sprache
-          <select className="field-boxed" value={form.lang} onChange={(e) => set("lang", e.target.value)} disabled={isExisting}>
-            <option value="de">de</option>
-            <option value="en">en</option>
+          <span>Status</span>
+          <select
+            className="field-boxed"
+            value={filter.status}
+            onChange={(e) => onFilter({ ...filter, status: e.target.value as StatusFilter })}
+          >
+            {STATUS_FILTERS.map(([id, label]) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
           </select>
         </label>
         <label className="tds-field-row">
-          Kategorie
-          <input className="field-boxed" value={form.category} onChange={(e) => set("category", e.target.value)} placeholder="allgemein" />
-        </label>
-        <label className="tds-field-row">
-          Autor
-          <select className="field-boxed" value={String(form.author_id)} onChange={(e) => set("author_id", Number(e.target.value))}>
-            <option value="0">Kein Autor</option>
-            {authors.map((a) => (
-              <option key={a.id} value={a.id}>{a.name}</option>
+          <span>Kategorie</span>
+          <select className="field-boxed" value={filter.category} onChange={(e) => onFilter({ ...filter, category: e.target.value })}>
+            <option value="">Alle</option>
+            {categories.map((category) => (
+              <option key={category} value={category}>{category}</option>
             ))}
           </select>
         </label>
       </div>
-
-      <label className="tds-field-row">
-        Titel
-        <input className="field-boxed" value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Titel des Beitrags" />
-      </label>
-
-      <label className="tds-field-row">
-        Auszug
-        <input className="field-boxed" value={form.excerpt} onChange={(e) => set("excerpt", e.target.value)} placeholder="Kurzbeschreibung (optional)" />
-      </label>
-
-      <label className="tds-field-row">
-        Cover-Hinweis
-        <input className="field-boxed" value={form.cover_hint} onChange={(e) => set("cover_hint", e.target.value)} placeholder="Bild-Hinweis (optional)" />
-      </label>
-
-      <label className="tds-field-row">
-        Meta-Description (SEO)
-        <input className="field-boxed"
-          value={form.meta_description}
-          onChange={(e) => set("meta_description", e.target.value)}
-          maxLength={300}
-          placeholder="Suchmaschinen-Beschreibung (≤160 Zeichen ideal)"
-        />
-      </label>
-
-      <label className="tds-field-row">
-        Tags / Keywords
-        <input className="field-boxed"
-          value={form.tags}
-          onChange={(e) => set("tags", e.target.value)}
-          maxLength={200}
-          placeholder="komma, getrennt, keywords"
-        />
-      </label>
-
-      <PostAnswerFields
-        value={{ short_answer: form.short_answer, related_product: form.related_product, faq: form.faq }}
-        onChange={(a) => setForm((f) => ({ ...f, ...a }))}
-      />
-
-      <div className="tds-field-row">
-        <div className="flex items-center gap-3">
-          <span>Inhalt (Markdown)</span>
-          <button type="button" className="btn btn-ghost text-xs ml-auto" onClick={() => setPreview((v) => !v)}>
-            {preview ? "Bearbeiten" : "Vorschau"}
-          </button>
-        </div>
-        {preview ? (
-          <div
-            className="blog-editor__preview prose"
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(form.body) }}
-          />
-        ) : (
-          <textarea
-            className="field-boxed"
-            value={form.body}
-            onChange={(e) => set("body", e.target.value)}
-            rows={18}
-            spellCheck={false}
-            placeholder="# Überschrift&#10;&#10;Text in Markdown …"
-          />
-        )}
-      </div>
-
-      <label className="blog-editor__publish">
-        <input type="checkbox" checked={!form.draft} onChange={(e) => set("draft", !e.target.checked)} />
-        Veröffentlichen (sonst Entwurf)
-      </label>
-
-      {form.draft ? null : (
-        <div className="tds-field-row">
-          <label htmlFor="blog-editor-published-at">Veröffentlichen am (Zeit in Berlin)</label>
-          <input
-            id="blog-editor-published-at"
-            className="field-boxed"
-            type="datetime-local"
-            value={form.published_at}
-            onChange={(e) => set("published_at", e.target.value)}
-            aria-describedby="blog-editor-published-at-hint"
-          />
-          <span id="blog-editor-published-at-hint" className="text-xs opacity-70">
-            Leer lassen für sofort. Ein Termin in der Zukunft plant den Beitrag: Er bleibt bis dahin
-            unsichtbar und erscheint dann automatisch, mit bis zu 15 Minuten Verzögerung.
-          </span>
-        </div>
-      )}
-
-      {/* Validation only now — outcomes are toasts. */}
-      <Collapse open={Boolean(status)}>
-        <Alert>{status}</Alert>
-      </Collapse>
-
-      <div className="tds-toolbar">
-        <button className="btn btn-primary" type="button" onClick={save} disabled={busy}>Speichern</button>
-        {isExisting ? (
-          <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)} disabled={busy}>Löschen</button>
-        ) : null}
-      </div>
-
-      <ConfirmDialog
-        open={confirmDelete}
-        title={`Beitrag „${form.title || form.slug}“ löschen?`}
-        message="Die Sprachfassung wird dauerhaft entfernt. Das lässt sich nicht rückgängig machen."
-        busy={busy}
-        onConfirm={() => void remove()}
-        onCancel={() => setConfirmDelete(false)}
-      />
-    </div>
-  );
-}
-
-/**
- * Edit one byline in place. Removing and re-adding an author would detach
- * every post (ON DELETE SET NULL), so a typo in a bio needs its own route.
- */
-function AuthorEditRow({ author, onDone }: { author: Author; onDone: (saved: boolean) => void }) {
-  const [name, setName] = useState(author.name);
-  const [bio, setBio] = useState(author.bio ?? "");
-  const [avatar, setAvatar] = useState(author.avatar_url ?? "");
-  const [problem, setProblem] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    if (name.trim().length < 2) {
-      setProblem("Name ist erforderlich.");
-      return;
-    }
-    setSaving(true);
-    const res = await sendJson(`/blog/authors/${author.id}`, "PUT", {
-      name: name.trim(),
-      bio: bio.trim(),
-      avatar_url: avatar.trim(),
-    }).catch(() => null);
-    setSaving(false);
-    if (res === null) {
-      toast.danger("Speichern fehlgeschlagen, die API ist nicht erreichbar.");
-      return;
-    }
-    if (!res.ok) {
-      toast.danger(`Speichern fehlgeschlagen (HTTP ${res.status}).`);
-      return;
-    }
-    toast.success("Autor gespeichert. Veröffentlichte Seiten zeigen die Änderung nach dem nächsten Cache-Neubau.");
-    onDone(true);
-  };
-
-  return (
-    <div className="flex flex-wrap items-end gap-2 w-full">
-      <label className="tds-field-row">
-        <span>Name</span>
-        <input className="field-boxed" value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label className="tds-field-row grow">
-        <span>Kurzbio</span>
-        <input className="field-boxed" value={bio} onChange={(e) => setBio(e.target.value)} />
-      </label>
-      <label className="tds-field-row">
-        <span>Avatar-URL</span>
-        <input className="field-boxed" value={avatar} onChange={(e) => setAvatar(e.target.value)} />
-      </label>
-      <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void save()}>Speichern</button>
-      <button type="button" className="btn" disabled={saving} onClick={() => onDone(false)}>Abbrechen</button>
-      <Collapse open={Boolean(problem)}>
-        <Alert>{problem}</Alert>
-      </Collapse>
-    </div>
-  );
-}
-
-/** Manage the byline registry: list authors, add, edit or remove one. */
-function AuthorManager({
-  authors,
-  loading,
-  stale,
-  error,
-  onChange,
-}: {
-  authors: Author[];
-  loading: boolean;
-  stale: boolean;
-  error: Error | null;
-  onChange: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [bio, setBio] = useState("");
-  const [avatar, setAvatar] = useState("");
-  const [status, setStatus] = useState<string | null>(null);
-  const [panelUsers, setPanelUsers] = useState<PanelUser[]>([]);
-  const [pickedUser, setPickedUser] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<Author | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-
-  // Panel users eligible to be a byline: blog authors (admins are implicit).
-  useEffect(() => {
-    apiFetch("/auth/admin/users")
-      .then((r) => (r.ok ? r.json() : { users: [] }))
-      .then((d: { users?: PanelUser[] }) =>
-        setPanelUsers((d.users ?? []).filter((u) => u.isBlogAuthor || u.isAdmin)))
-      .catch(() => setPanelUsers([]));
-  }, []);
-
-  // user_ids already imported as a snapshot, so we don't offer them twice.
-  const linkedUserIds = new Set(authors.map((a) => a.user_id).filter((v): v is number => typeof v === "number"));
-  const importable = panelUsers.filter((u) => !linkedUserIds.has(u.id));
-
-  const post = async (payload: Record<string, unknown>, reset?: () => void) => {
-    const res = await sendJson("/blog/authors", "POST", payload).catch(() => null);
-    if (res === null) {
-      toast.danger("Speichern fehlgeschlagen, die API ist nicht erreichbar.");
-      return;
-    }
-    if (res.ok) {
-      reset?.();
-      setStatus(null);
-      onChange();
-    } else {
-      toast.danger(`Speichern fehlgeschlagen (HTTP ${res.status}).`);
-    }
-  };
-
-  const add = () => {
-    if (name.trim().length < 2) {
-      setStatus("Name ist erforderlich.");
-      return;
-    }
-    void post({ name: name.trim(), bio: bio.trim(), avatar_url: avatar.trim() }, () => {
-      setName("");
-      setBio("");
-      setAvatar("");
-    });
-  };
-
-  const importUser = () => {
-    const u = panelUsers.find((x) => String(x.id) === pickedUser);
-    if (!u) return;
-    void post({ user_id: u.id, name: (u.name ?? u.email).trim() }, () => setPickedUser(""));
-  };
-
-  const confirmRemove = async () => {
-    const a = pendingDelete;
-    if (!a) return;
-    setDeleting(true);
-    try {
-      const res = await apiFetch(`/blog/authors/${a.id}`, { method: "DELETE" });
-      setPendingDelete(null);
-      if (res.ok) onChange();
-    } catch {
-      // apiFetch rejects when the request never reaches the API; without this
-      // the rejection went unhandled and the dialog stayed open on nothing.
-      setPendingDelete(null);
-      toast.danger("Löschen fehlgeschlagen, die API ist nicht erreichbar.");
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  return (
-    <div className="blog-authors">
-      <h3>Autoren</h3>
-      {error ? (
-        <Alert>
-          {authors.length === 0
-            ? `Autoren konnten nicht geladen werden (${error.message}).`
-            : `Die Autoren konnten nicht aktualisiert werden (${error.message}). Die angezeigten Daten können veraltet sein.`}
-        </Alert>
-      ) : null}
-      {loading ? (
-        <p><Spinner /></p>
-      ) : authors.length === 0 ? (
-        <p className="text-xs opacity-60">Noch keine Autoren.</p>
+      <p className="marginalia" aria-live="polite">
+        {shown.length === articles.length ? `${articles.length} Beiträge` : `${shown.length} von ${articles.length} Beiträgen`}
+      </p>
+      {shown.length === 0 ? (
+        <p className="tds-empty">Kein Beitrag passt zu dieser Auswahl.</p>
       ) : (
         <AnimatedList className={staleClass(stale, "tds-list")} aria-busy={stale}>
-          {authors.map((a) => (
-            // `.tds-list__row` — the class this `<ul className="tds-list">`
-            // was already asking for, and the one that brings `flex-wrap`.
-            // Hand-rolled `flex` here meant four items (name, chip, a free-text
-            // bio and a button) on one un-wrappable line.
-            <AnimatedItem key={a.id} className="tds-list__row">
-              {editingId === a.id ? (
-                <AuthorEditRow
-                  author={a}
-                  onDone={(saved) => {
-                    setEditingId(null);
-                    if (saved) onChange();
-                  }}
-                />
-              ) : (
-                <>
-                  <strong>{a.name}</strong>
-                  {a.user_id ? <span className="chip chip--cat-violet">Panel-Nutzer</span> : null}
-                  {a.bio ? <span className="text-xs opacity-60">{a.bio}</span> : null}
-                  <button type="button" className="btn text-xs ml-auto" onClick={() => setEditingId(a.id)}>Bearbeiten</button>
-                  <button type="button" className="btn btn-danger text-xs" onClick={() => setPendingDelete(a)}>Entfernen</button>
-                </>
-              )}
+          {shown.map((article) => (
+            <AnimatedItem key={article.slug} className="tds-list__row">
+              <div className="flex items-start gap-3">
+                {article.cover ? (
+                  <img src={article.cover} alt="" width={64} height={48} loading="lazy" className="w-16 h-12 object-cover" />
+                ) : null}
+                <div className="tds-stack tds-stack--tight min-w-0">
+                  <strong>{article.title}</strong>
+                  <span className="marginalia break-all">
+                    {[article.slug, article.category, article.author].filter(Boolean).join(" · ")}
+                  </span>
+                  <span className="tds-row">
+                    {article.versions.map((version) => (
+                      <VersionStatus key={version.lang} version={version} />
+                    ))}
+                  </span>
+                </div>
+              </div>
+              <div className="tds-toolbar">
+                {LANGS.map((lang) => {
+                  const version = article.versions.find((v) => v.lang === lang);
+                  return version ? (
+                    <button
+                      key={lang}
+                      className="btn btn-ghost"
+                      type="button"
+                      aria-label={`${version.title} bearbeiten (${lang})`}
+                      onClick={() => onOpen(version)}
+                    >
+                      {lang.toUpperCase()} bearbeiten
+                    </button>
+                  ) : (
+                    <button
+                      key={lang}
+                      className="btn btn-ghost"
+                      type="button"
+                      aria-label={`${lang.toUpperCase()}-Fassung von ${article.slug} anlegen`}
+                      onClick={() => onTranslate(article, lang)}
+                    >
+                      {lang.toUpperCase()} anlegen
+                    </button>
+                  );
+                })}
+                {/* Nothing of a draft is public, so there is nothing to rebuild. */}
+                {article.versions.some((v) => !v.draft) ? (
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    title="Nur die Seiten dieses Beitrags neu rendern"
+                    onClick={() => onRebuild(article.slug)}
+                  >
+                    Cache neu bauen
+                  </button>
+                ) : null}
+              </div>
             </AnimatedItem>
           ))}
         </AnimatedList>
       )}
+    </>
+  );
+}
 
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        title={`Autor „${pendingDelete?.name ?? ""}“ entfernen?`}
-        message="Bestehende Beiträge behalten die Byline nicht."
-        confirmLabel="Entfernen"
-        busy={deleting}
-        onConfirm={() => void confirmRemove()}
-        onCancel={() => setPendingDelete(null)}
-      />
-
-      {importable.length > 0 ? (
-        <div className="flex flex-wrap items-end gap-2 mt-3">
-          {/* A real label: the loose "Aus Panel-Nutzer:" text beside the
-              select named nothing, so the select announced as an unnamed
-              combobox. */}
-          <label className="tds-field-row">
-            <span>Aus Panel-Nutzer</span>
-            <select className="field-boxed" value={pickedUser} onChange={(e) => setPickedUser(e.target.value)}>
-              <option value="">Nutzer wählen</option>
-              {importable.map((u) => (
-                <option key={u.id} value={u.id}>{u.name ?? u.email}</option>
-              ))}
-            </select>
-          </label>
-          <button className="btn btn-primary" type="button" onClick={importUser} disabled={pickedUser === ""}>Als Autor übernehmen</button>
-        </div>
-      ) : null}
-
-      {/* Visible labels: placeholders alone vanish on the first keystroke and
-          are skipped by many screen readers. */}
-      <div className="flex flex-wrap items-end gap-2 mt-2">
-        <label className="tds-field-row">
-          <span>Gast-Autor</span>
-          <input className="field-boxed" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (Gast-Autor)" />
-        </label>
-        <label className="tds-field-row">
-          <span>Kurzbio</span>
-          <input className="field-boxed" value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Kurzbio (optional)" />
-        </label>
-        <label className="tds-field-row">
-          <span>Avatar-URL</span>
-          <input className="field-boxed" value={avatar} onChange={(e) => setAvatar(e.target.value)} placeholder="Avatar-URL (optional)" />
-        </label>
-        <button className="btn btn-primary" type="button" onClick={add}>Autor hinzufügen</button>
-      </div>
-      {/* Validation only now — outcomes are toasts. */}
-      <Collapse open={Boolean(status)}>
-        <Alert>{status}</Alert>
-      </Collapse>
-    </div>
+function VersionStatus({ version }: { version: PostMeta }) {
+  const lang = version.lang.toUpperCase();
+  const auto = version.machine_translated ? ", automatisch übersetzt" : "";
+  if (isScheduled(version) && version.published_at) {
+    return <span className="chip chip--info">{lang}: Geplant für {formatSchedule(version.published_at)}{auto}</span>;
+  }
+  return version.draft ? (
+    <span className="chip chip--warning">{lang}: Entwurf{auto}</span>
+  ) : (
+    <span className="chip chip--success">{lang}: Veröffentlicht{auto}</span>
   );
 }

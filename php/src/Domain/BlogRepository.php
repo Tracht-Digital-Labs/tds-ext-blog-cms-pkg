@@ -136,7 +136,7 @@ final class BlogRepository
     public function posts(int $blogId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT p.slug, p.lang, p.category, p.title, p.draft, p.machine_translated,
+            'SELECT p.slug, p.lang, p.category, p.title, p.cover_hint, p.draft, p.machine_translated,
                     p.published_at, p.updated_at, p.author_id, a.name AS author_name
              FROM blog_post p LEFT JOIN blog_author a ON a.id = p.author_id
              WHERE p.blog_id = :b ORDER BY COALESCE(p.published_at, p.updated_at) DESC'

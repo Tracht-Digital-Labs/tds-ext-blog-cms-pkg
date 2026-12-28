@@ -91,7 +91,7 @@ final class BlogCmsModuleTest extends TestCase
         $module = new BlogCmsModule();
         self::assertSame('blog-cms', $module->id());
         $ids = array_map(static fn ($p): string => $p->id, $module->permissions());
-        self::assertSame(['blog:read', 'blog:write'], $ids);
+        self::assertSame(['blog:read', 'blog:write', 'newsletter:read', 'newsletter:write'], $ids);
         self::assertDirectoryExists($module->migrations()[0]);
     }
 

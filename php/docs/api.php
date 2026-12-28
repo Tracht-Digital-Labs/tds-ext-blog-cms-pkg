@@ -425,4 +425,5 @@ return [
             ['status' => 503, 'description' => 'Kein DeepL-Schlüssel hinterlegt oder Auto-Übersetzung abgeschaltet.'],
         ],
     ],
+    ...require __DIR__ . '/newsletter.php',
 ];

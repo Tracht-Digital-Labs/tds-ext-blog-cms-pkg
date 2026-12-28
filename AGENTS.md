@@ -39,6 +39,7 @@ composer install && composer test   # phpunit; DB-backed tests need TDS_TEST_DB_
 |---|---|
 | [docs/agents/architecture.md](docs/agents/architecture.md) | Changing the model, editor, authors, translation or settings |
 | [docs/agents/public-api.md](docs/agents/public-api.md) | Touching `/content/*`, site keys or the page cache |
+| [docs/agents/newsletter.md](docs/agents/newsletter.md) | Touching subscribers, issues, newsletter mails or `/newsletter/*` |
 | [docs/agents/seed-content.md](docs/agents/seed-content.md) | Adding or correcting seeded articles |
 | [docs/agents/backend.md](docs/agents/backend.md) | Touching PHP, DI bindings, migrations or `php/docs/api.php` |
 | [docs/agents/frontend-conventions.md](docs/agents/frontend-conventions.md) | Touching any island, page or widget markup |

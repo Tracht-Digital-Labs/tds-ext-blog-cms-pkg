@@ -14,6 +14,8 @@ export default defineExtension({
   permissions: [
     { id: "blog:read", label: "Blog-Beiträge ansehen", group: "blog-cms" },
     { id: "blog:write", label: "Blog-Beiträge bearbeiten", group: "blog-cms" },
+    { id: "newsletter:read", label: "Newsletter und Abonnenten ansehen", group: "blog-cms" },
+    { id: "newsletter:write", label: "Newsletter versenden, Abonnenten austragen", group: "blog-cms" },
   ],
   nav: [
     {
@@ -24,6 +26,15 @@ export default defineExtension({
       group: "content",
       order: 10,
       permission: "blog:read",
+    },
+    {
+      id: "blog-cms-newsletter",
+      label: "Newsletter",
+      href: "/newsletter",
+      icon: "inbox",
+      group: "content",
+      order: 11,
+      permission: "newsletter:read",
     },
   ],
   widgets: [
@@ -50,6 +61,11 @@ export default defineExtension({
       pattern: "/blog",
       entrypoint: "@tracht-digital-labs/tds-ext-blog-cms/pages/Index.astro",
       permission: "blog:read",
+    },
+    {
+      pattern: "/newsletter",
+      entrypoint: "@tracht-digital-labs/tds-ext-blog-cms/pages/Newsletter.astro",
+      permission: "newsletter:read",
     },
   ],
   i18n: {

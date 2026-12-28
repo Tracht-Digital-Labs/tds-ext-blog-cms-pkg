@@ -20,6 +20,8 @@ use Tds\Ext\BlogCms\Support\MediaFile;
 use Tds\Ext\BlogCms\Support\CacheOrigin;
 use Psr\Container\ContainerInterface;
 use Tds\Frontend\Contract\AbstractModule;
+use Tds\Frontend\Contract\ScheduledJob;
+use Tds\Frontend\Contract\ScheduledJobSource;
 use Tds\Frontend\Contract\SetupStatusSource;
 use Tds\Frontend\Contract\ApiDocSource;
 use Tds\Frontend\Contract\CacheEvent;
@@ -41,7 +43,7 @@ use Tds\Frontend\Contract\ModuleHttp;
  * (`blog:read`/`blog:write`, admins bypass); data via the core PDO. A save
  * triggering a static-blog rebuild lands in a later checkpoint.
  */
-final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKeyProtected, SetupStatusSource
+final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKeyProtected, SetupStatusSource, ScheduledJobSource
 {
     /** Kept from register() for setupItems(), which the base calls without one. */
     private ?\Psr\Container\ContainerInterface $setupContainer = null;
@@ -104,8 +106,33 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
         return $items;
     }
 
+    private ?ContainerInterface $jobContainer = null;
+
+    /** @return list<ScheduledJob> */
+    public function scheduledJobs(): array
+    {
+        return [new ScheduledJob(
+            'blog-cms:scheduled',
+            'Geplante Beiträge veröffentlichen',
+            'Baut den Blog neu auf, sobald der Termin eines geplanten Beitrags erreicht ist.',
+            '*/5 * * * *',
+            function (): string {
+                if ($this->jobContainer === null) {
+                    return 'Nicht bereit.';
+                }
+                $result = self::announceDue($this->jobContainer);
+                if ($result['pending'] !== []) {
+                    throw new \RuntimeException('Der Blog war nicht erreichbar. Offen: ' . implode(', ', array_column($result['pending'], 'slug')));
+                }
+                $slugs = array_column($result['announced'], 'slug');
+                return $slugs === [] ? 'Kein Beitrag fällig.' : 'Veröffentlicht: ' . implode(', ', $slugs);
+            },
+        )];
+    }
+
     public function register(App $app): void
     {
+        $this->jobContainer = $app->getContainer();
         $c = $app->getContainer();
         $this->setupContainer = $c;
         // NEVER guard these with `!$c->has(X)`. PHP-DI answers `has()` from its
@@ -586,7 +613,8 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
         //
         // A post saved with a future `published_at` is hidden by the public
         // reads until then, and nothing happens at that moment by itself. A
-        // scheduled job (GitHub Actions, every 15 minutes) calls this route;
+        // scheduled job calls this (the core's own, see scheduledJobs(); the
+        // route stays for a caller from outside);
         // it asks the site to rebuild each due post's pages and stamps the
         // post, so a second call does nothing. A post whose site could not be
         // reached stays due and is retried on the next call.
@@ -597,30 +625,12 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
         // nothing left to do. A token would make this module verify a
         // credential itself, which the core reserves for tds-ext-ai.
         $app->post('/blog-cms/scheduled', function (Request $req, Response $res) use ($c): Response {
-            $repo = $c->get(BlogRepository::class);
-            $announced = [];
-            $pending = [];
             try {
-                $due = $repo->duePosts();
+                return self::json($res, self::announceDue($c));
             } catch (\PDOException $e) {
                 error_log('[blog-cms] scheduled run could not read due posts: ' . $e->getMessage());
                 return self::json($res, ['error' => 'Database unavailable'], 503);
             }
-            foreach ($due as $post) {
-                $blog = $repo->findBlogById($post['blog_id']);
-                if ($blog === null) {
-                    continue;
-                }
-                $cache = self::fireCache($c, $blog, [new CacheEvent('post', $post['slug'], $post['lang'])]);
-                $entry = ['blog' => (string) $blog['blog_key'], 'slug' => $post['slug'], 'lang' => $post['lang']];
-                if ($cache['cached']) {
-                    $repo->markAnnounced($post['blog_id'], $post['slug'], $post['lang']);
-                    $announced[] = $entry;
-                } else {
-                    $pending[] = $entry + ['cache_status' => $cache['cache_status']];
-                }
-            }
-            return self::json($res, ['announced' => $announced, 'pending' => $pending]);
         });
 
         $app->delete('/blogs/{blog:[a-z0-9-]+}/posts/{slug:[a-z0-9-]+}', function (Request $req, Response $res, array $args) use ($c): Response {
@@ -644,6 +654,35 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
     }
 
     // --- helpers ---------------------------------------------------------------
+
+    /**
+     * Rebuild the pages of every scheduled post whose time has come. A post
+     * whose site could not be reached stays due.
+     *
+     * @return array{announced:list<array<string,string>>,pending:list<array<string,mixed>>}
+     */
+    private static function announceDue(ContainerInterface $c): array
+    {
+        $repo = $c->get(BlogRepository::class);
+        $announced = [];
+        $pending = [];
+        $due = $repo->duePosts();
+        foreach ($due as $post) {
+            $blog = $repo->findBlogById($post['blog_id']);
+            if ($blog === null) {
+                continue;
+            }
+            $cache = self::fireCache($c, $blog, [new CacheEvent('post', $post['slug'], $post['lang'])]);
+            $entry = ['blog' => (string) $blog['blog_key'], 'slug' => $post['slug'], 'lang' => $post['lang']];
+            if ($cache['cached']) {
+                $repo->markAnnounced($post['blog_id'], $post['slug'], $post['lang']);
+                $announced[] = $entry;
+            } else {
+                $pending[] = $entry + ['cache_status' => $cache['cache_status']];
+            }
+        }
+        return ['announced' => $announced, 'pending' => $pending];
+    }
 
     /**
      * Ask the public blog to re-render the pages a content change affects.

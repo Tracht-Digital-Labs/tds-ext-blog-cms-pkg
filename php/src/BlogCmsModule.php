@@ -8,7 +8,9 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Slim\App;
 use Tds\Ext\BlogCms\Domain\BlogRepository;
+use Tds\Ext\BlogCms\Domain\MediaRepository;
 use Tds\Ext\BlogCms\Domain\PostAnswer;
+use Tds\Ext\BlogCms\Http\MediaRoutes;
 use Tds\Ext\BlogCms\Newsletter\IssueRepository;
 use Tds\Ext\BlogCms\Newsletter\NewsletterRoutes;
 use Tds\Ext\BlogCms\Newsletter\SubscriberRepository;
@@ -119,6 +121,7 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
         $c?->set(BlogRepository::class, static fn ($c) => new BlogRepository($c->get(PDO::class)));
         $c?->set(SubscriberRepository::class, static fn ($c) => new SubscriberRepository($c->get(PDO::class)));
         $c?->set(IssueRepository::class, static fn ($c) => new IssueRepository($c->get(PDO::class)));
+        $c?->set(MediaRepository::class, static fn ($c) => new MediaRepository($c->get(PDO::class)));
         if ($c !== null) {
             $c->set(TranslationSync::class, static function ($c): TranslationSync {
                 $store = self::setting($c);
@@ -143,7 +146,8 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
         // public blog + landingpage SSG builds fetch at build time. Serves only
         // PUBLISHED posts of the single default blog, in the camelCase BlogPost
         // shape tds-shared defines (markdown body → the frontend renders it).
-        // These are the ONLY ungated routes in this module; keep them read-only.
+        // Together with the image read in MediaRoutes these are the ONLY ungated
+        // routes in this module; keep them read-only.
         $app->get('/content/blog', function (Request $req, Response $res) use ($c): Response {
             // Graceful for a build-fetch: any DB hiccup returns an empty page so
             // the public build falls back to its baked defaults, never a 500.
@@ -217,6 +221,8 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
         $app->get('/content/snippets', function (Request $req, Response $res): Response {
             return self::json($res, ['snippets' => []]);
         });
+
+        MediaRoutes::register($app, $c);
 
         $app->get('/blog/summary', function (Request $req, Response $res) use ($c): Response {
             if (($deny = self::require($c->get(UserContext::class), 'blog:read', $res)) !== null) {

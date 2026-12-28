@@ -67,6 +67,16 @@ final class NewsletterTest extends TestCase
     protected function tearDown(): void
     {
         ini_set('error_log', (string) $this->errorLog);
+        if (isset($this->pdo)) {
+            $this->dropTables();
+        }
+    }
+
+    private function dropTables(): void
+    {
+        foreach (self::TABLES as $table) {
+            $this->pdo->exec("DROP TABLE IF EXISTS {$table}");
+        }
     }
 
     private function appFor(UserContext $user): \Slim\App
@@ -95,17 +105,14 @@ final class NewsletterTest extends TestCase
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
-        foreach (self::TABLES as $table) {
-            $this->pdo->exec("DROP TABLE IF EXISTS {$table}");
-        }
+        $this->dropTables();
         // The columns the newsletter reads from the module's other tables.
         $this->pdo->exec('CREATE TABLE blog (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, blog_key VARCHAR(64), name VARCHAR(150), cache_url VARCHAR(200), updated_at DATETIME)');
         $this->pdo->exec('CREATE TABLE blog_author (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, name VARCHAR(150), avatar_url VARCHAR(500), bio VARCHAR(500))');
         $this->pdo->exec('CREATE TABLE blog_post (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, blog_id INT UNSIGNED, slug VARCHAR(120), lang VARCHAR(2),
             category VARCHAR(40), title VARCHAR(200), excerpt TEXT, meta_description TEXT, tags TEXT, body TEXT, short_answer TEXT, related_product TEXT, faq TEXT,
             cover_hint TEXT, published_at DATETIME, created_at DATETIME, updated_at DATETIME, machine_translated TINYINT DEFAULT 0, author_id INT UNSIGNED, draft TINYINT DEFAULT 0)');
-        require_once __DIR__ . '/stubs/PhinxAbstractMigration.php';
-        require_once __DIR__ . '/../db/migrations/20260728000037_create_blog_cms_newsletter.php';
+        require_once __DIR__ . '/../db/migrations/20260728000039_create_blog_cms_newsletter.php';
         foreach (\CreateBlogCmsNewsletter::STATEMENTS as $sql) {
             $this->pdo->exec($sql);
         }

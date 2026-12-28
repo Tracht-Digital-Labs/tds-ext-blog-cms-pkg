@@ -88,11 +88,10 @@ describe("dependency hygiene", () => {
     expect(range, "a file:/link: range never resolves for a consumer").not.toMatch(/^(file:|link:)/);
   });
 
-  it("requires the tds-shared release with the admin hooks", () => {
-    // 0.59.1 brought `./admin` (useRuntimeSettings, usePairing), `./format`,
-    // `<Alert>`, `<SummaryMetric>` and the `tds-lint-primitives` bin, which the
-    // islands, their tests and `npm run lint:primitives` rely on.
-    expect(pkg.peerDependencies?.["@tracht-digital-labs/tds-shared"]).toBe(">=0.59.1");
+  it("requires the tds-shared release with the page statistics", () => {
+    // 0.69.3 brought `usePageStats` and `<PageStats>` to `./admin`, which the
+    // article list imports; an older one fails the panel build.
+    expect(pkg.peerDependencies?.["@tracht-digital-labs/tds-shared"]).toBe(">=0.69.3");
   });
 
   it("stays inside the 0.3.x line the admin product pins with a caret", () => {

@@ -28,8 +28,8 @@ final class NewsletterMail
             'unsubscribe' => 'Newsletter abbestellen',
         ],
         'en' => [
-            'reason' => 'You get this email because you subscribed to the newsletter of %s.',
-            'unsubscribe' => 'Unsubscribe',
+            'reason' => 'You are receiving this email because you subscribed to the newsletter of %s.',
+            'unsubscribe' => 'Unsubscribe from the newsletter',
         ],
     ];
 
@@ -62,13 +62,13 @@ final class NewsletterMail
                 'blog-cms:newsletter-confirm-en',
                 'Newsletter-Anmeldung bestätigen (Englisch)',
                 'Geht an Leser der englischen Seiten, die sich für den Newsletter anmelden.',
-                'Please confirm your newsletter signup',
-                "You signed up this address for the newsletter of {{blog}}. Please confirm the signup within 48 hours.\n\n{{button}}\n\n"
-                    . "You did not sign up? Then ignore this email. Without a confirmation you get no newsletter and the address is deleted.\n\n"
-                    . '[Unsubscribe]({{unsubscribe}})',
+                'Please confirm your newsletter subscription',
+                "This address was entered for the newsletter of {{blog}}. Please confirm your subscription within 48 hours.\n\n{{button}}\n\n"
+                    . "If you did not sign up, you can ignore this email. Without your confirmation we will not send you the newsletter, and we will delete your address.\n\n"
+                    . '[Unsubscribe from the newsletter]({{unsubscribe}})',
                 $placeholders,
-                'Confirm your newsletter signup',
-                'Confirm signup',
+                'Confirm your newsletter subscription',
+                'Confirm subscription',
                 'link',
                 'en',
             );

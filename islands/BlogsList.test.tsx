@@ -913,11 +913,42 @@ describe("images in an article", () => {
     await u.type(screen.getByPlaceholderText("Titel des Beitrags"), "Titel");
     await u.type(screen.getByPlaceholderText(/Text in Markdown/), "B");
     await u.click(screen.getByRole("tab", { name: "Titelbild und Angaben" }));
-    await u.click(screen.getByRole("button", { name: "Bild wählen" }));
+    await u.click(screen.getByRole("button", { name: "Aus vorhandenen wählen" }));
     await u.click(await screen.findByRole("button", { name: "werkstatt.webp: Als Titelbild" }));
     await u.click(screen.getByRole("button", { name: "Speichern" }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ cover_hint: url });
+  });
+
+  /** Drop a file on the cover's zone in a browser that can read it. */
+  async function dropCover(u: Awaited<ReturnType<typeof editor>>) {
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 1200, height: 800, close() {} })));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage() {} } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["x"], { type: "image/webp" })));
+    await u.click(screen.getByRole("tab", { name: "Titelbild und Angaben" }));
+    const zone = screen.getByLabelText(/Titelbild auswählen/).closest(".tds-dropzone")!;
+    const files = [new File(["x"], "werkstatt.jpg", { type: "image/jpeg" })];
+    fireEvent.drop(zone, { dataTransfer: { files, types: ["Files"] } });
+  }
+
+  it("turns a dropped image into the cover and previews both crops of the blog", async () => {
+    const u = await editor([]);
+    respond(/\/blogs\/haupt\/media$/, { media: IMAGE }, 201, "POST");
+    await dropCover(u);
+    const previews = await screen.findAllByRole("img", { name: /^Titelbild-Vorschau/ });
+    expect(previews.map((img) => img.className.match(/aspect-\S+/)![0])).toEqual(["aspect-[3/2]", "aspect-video"]);
+    for (const img of previews) expect(img.getAttribute("src")).toEqual(url);
+    expect(screen.getByLabelText(/Titelbild ersetzen/)).toBeTruthy();
+    await u.click(screen.getByRole("button", { name: "Titelbild entfernen" }));
+    expect(screen.queryByRole("img", { name: /^Titelbild-Vorschau/ })).toBeNull();
+  });
+
+  it("says why a dropped cover was refused and keeps the article without one", async () => {
+    const u = await editor([]);
+    respond(/\/blogs\/haupt\/media$/, { error: "Das Bild ist größer als 3 MB." }, 413, "POST");
+    await dropCover(u);
+    expect(await screen.findByText(/^werkstatt\.jpg: ./)).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /^Titelbild-Vorschau/ })).toBeNull();
   });
 
   it("offers the shop's active short links, and nothing without them", async () => {

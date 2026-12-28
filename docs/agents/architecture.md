@@ -70,6 +70,8 @@ Public routes: [public-api.md](public-api.md).
   addresses have to be rewritten.
 - The panel scales an image to at most 1920 px and re-encodes it as WebP before the upload
   (`shrinkImage`), which also removes the location a phone writes into a photo.
+- A file dropped on the cover field is uploaded and becomes the cover at once. The preview shows
+  the blog's two crops; they are copied from `tds-blog-frontend` (`COVER_CROPS`).
 - JPEG, PNG and WebP up to 3 MB, recognised by their bytes. No SVG.
 - An image that an article shows cannot be deleted (409). An image goes into the text only with a
   description.

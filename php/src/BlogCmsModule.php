@@ -12,6 +12,7 @@ use Tds\Ext\BlogCms\Domain\MediaRepository;
 use Tds\Ext\BlogCms\Domain\PostAnswer;
 use Tds\Ext\BlogCms\Http\MediaRoutes;
 use Tds\Ext\BlogCms\Newsletter\IssueRepository;
+use Tds\Ext\BlogCms\Newsletter\NewsletterMail;
 use Tds\Ext\BlogCms\Newsletter\NewsletterRoutes;
 use Tds\Ext\BlogCms\Newsletter\SubscriberRepository;
 use Tds\Ext\BlogCms\Service\DeeplTranslator;
@@ -26,6 +27,7 @@ use Tds\Frontend\Contract\SetupStatusSource;
 use Tds\Frontend\Contract\ApiDocSource;
 use Tds\Frontend\Contract\CacheEvent;
 use Tds\Frontend\Contract\ConnectedSiteCache;
+use Tds\Frontend\Contract\MailTemplateSource;
 use Tds\Frontend\Contract\PermissionDef;
 use Tds\Frontend\Contract\ReportingSiteCache;
 use Tds\Frontend\Contract\SettingsStore;
@@ -43,7 +45,7 @@ use Tds\Frontend\Contract\ModuleHttp;
  * (`blog:read`/`blog:write`, admins bypass); data via the core PDO. A save
  * triggering a static-blog rebuild lands in a later checkpoint.
  */
-final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKeyProtected, SetupStatusSource, ScheduledJobSource
+final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKeyProtected, SetupStatusSource, ScheduledJobSource, MailTemplateSource
 {
     /** Kept from register() for setupItems(), which the base calls without one. */
     private ?\Psr\Container\ContainerInterface $setupContainer = null;
@@ -68,6 +70,11 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
             new PermissionDef('newsletter:read', 'Newsletter und Abonnenten ansehen', 'blog-cms'),
             new PermissionDef('newsletter:write', 'Newsletter versenden, Abonnenten austragen', 'blog-cms'),
         ];
+    }
+
+    public function mailTemplates(): array
+    {
+        return [NewsletterMail::confirmationTemplate('de'), NewsletterMail::confirmationTemplate('en')];
     }
 
     /** @return string[] */

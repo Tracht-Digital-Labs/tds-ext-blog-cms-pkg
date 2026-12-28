@@ -11,6 +11,9 @@ use Tds\Ext\BlogCms\Domain\BlogRepository;
 use Tds\Ext\BlogCms\Domain\MediaRepository;
 use Tds\Ext\BlogCms\Domain\PostAnswer;
 use Tds\Ext\BlogCms\Http\MediaRoutes;
+use Tds\Ext\BlogCms\Newsletter\IssueRepository;
+use Tds\Ext\BlogCms\Newsletter\NewsletterRoutes;
+use Tds\Ext\BlogCms\Newsletter\SubscriberRepository;
 use Tds\Ext\BlogCms\Service\DeeplTranslator;
 use Tds\Ext\BlogCms\Service\TranslationSync;
 use Tds\Ext\BlogCms\Support\MediaFile;
@@ -58,6 +61,10 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
         return [
             new PermissionDef('blog:read', 'Blog-Beiträge ansehen', 'blog-cms'),
             new PermissionDef('blog:write', 'Blog-Beiträge bearbeiten', 'blog-cms'),
+            // Apart from blog:*: authors and AI tokens hold those, and neither
+            // may read subscribers' addresses or send mail to them.
+            new PermissionDef('newsletter:read', 'Newsletter und Abonnenten ansehen', 'blog-cms'),
+            new PermissionDef('newsletter:write', 'Newsletter versenden, Abonnenten austragen', 'blog-cms'),
         ];
     }
 
@@ -113,6 +120,8 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
         // factories here never ran at all. The module owns these classes; nothing
         // else defines them, so binding unconditionally is the correct shape.
         $c?->set(BlogRepository::class, static fn ($c) => new BlogRepository($c->get(PDO::class)));
+        $c?->set(SubscriberRepository::class, static fn ($c) => new SubscriberRepository($c->get(PDO::class)));
+        $c?->set(IssueRepository::class, static fn ($c) => new IssueRepository($c->get(PDO::class)));
         $c?->set(MediaRepository::class, static fn ($c) => new MediaRepository($c->get(PDO::class)));
         if ($c !== null) {
             $c->set(TranslationSync::class, static function ($c): TranslationSync {
@@ -630,6 +639,8 @@ final class BlogCmsModule extends AbstractModule implements ApiDocSource, SiteKe
             $cache = self::fireCache($c, $blog, [new CacheEvent('post', (string) $args['slug'], $lang)]);
             return self::json($res, array_merge(['ok' => true], $cache));
         });
+
+        NewsletterRoutes::register($app);
     }
 
     // --- helpers ---------------------------------------------------------------

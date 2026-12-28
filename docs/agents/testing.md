@@ -39,6 +39,8 @@ version while every product build composes the current one. Keep these in mind:
 | `src/index.test.ts` + `tests/packaging.test.ts` | Every referenced permission declared; every specifier resolves, is in `exports` and in `files` |
 | `php/tests/BlogCmsModuleTest.php` | Routes, RBAC and payload validation without a DB |
 | `php/tests/BlogRepositoryTest.php` | Repository against a real DB (skips without `TDS_TEST_DB_DSN`) |
+| `php/tests/NewsletterTest.php` | Newsletter from signup to unsubscribing, against MySQL (skips without `TDS_TEST_DB_DSN`) |
+| `islands/NewsletterPanel.test.tsx` | Removal, search, sending in batches, stop and resume |
 | `php/tests/CacheOriginTest.php` | Origin validation |
 | `php/tests/SeedContentTest.php` | Seed migrations (see [seed-content.md](seed-content.md)) |
 | `php/tests/RewriteContentTest.php` | Rewrite migrations: coverage, kept product embeds, FAQ, tool and article links |
